@@ -141,33 +141,23 @@
 </header>
 <main id="app"></main>
 
-<!-- Firebase compat SDK: swap the version below if you prefer a newer one -->
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<!-- Supabase JS client (pin the version; bump deliberately when you want a newer one) -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 (function(){
   "use strict";
 
   // ======================================================================
-  // 1) PASTE YOUR OWN FIREBASE PROJECT CONFIG HERE
-  //    Firebase console -> Project settings -> General -> Your apps -> Web app
+  // 1) PASTE YOUR OWN SUPABASE PROJECT CONFIG HERE
+  //    Supabase dashboard -> Project settings -> API -> Project URL / anon public key
   // ======================================================================
-  var firebaseConfig = {
-    apiKey: "YOUR_API_KEY",
-    authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
-    projectId: "YOUR_PROJECT_ID",
-    storageBucket: "YOUR_PROJECT_ID.appspot.com",
-    messagingSenderId: "YOUR_SENDER_ID",
-    appId: "YOUR_APP_ID"
-  };
-  var CONFIG_IS_PLACEHOLDER = firebaseConfig.apiKey === "YOUR_API_KEY";
+  var SUPABASE_URL = "YOUR_SUPABASE_URL";
+  var SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY";
+  var CONFIG_IS_PLACEHOLDER = SUPABASE_URL === "YOUR_SUPABASE_URL";
 
-  var db = null, auth = null;
+  var sb = null;
   if (!CONFIG_IS_PLACEHOLDER){
-    firebase.initializeApp(firebaseConfig);
-    db = firebase.firestore();
-    auth = firebase.auth();
+    sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
   }
 
   // ---------- content data ----------
@@ -418,14 +408,10 @@
 
   // ---------- router ----------
   var app = document.getElementById("app");
-  var teacherUnsub = null;
   var authUnsub = null;
 
-  function stopTeacherListener(){
-    if (teacherUnsub){ try{ teacherUnsub(); }catch(e){} teacherUnsub = null; }
-  }
   function stopAuthListener(){
-    if (authUnsub){ try{ authUnsub(); }catch(e){} authUnsub = null; }
+    if (authUnsub){ try{ authUnsub.unsubscribe(); }catch(e){} authUnsub = null; }
   }
 
   function navLinkState(routeKey){
@@ -438,7 +424,7 @@
 
   function route(){
     var hash = (location.hash || "#home").slice(1);
-    if (hash !== "teacher"){ stopTeacherListener(); stopAuthListener(); }
+    if (hash !== "teacher"){ stopAuthListener(); }
 
     if (hash === "home" || hash === ""){
       navLinkState("home");
@@ -478,7 +464,7 @@
     }).join("");
 
     app.innerHTML =
-      (CONFIG_IS_PLACEHOLDER ? '<div class="banner bad" style="margin-bottom:22px;"><div><strong>Firebase chưa được cấu hình</strong>Mở public/index.html, điền firebaseConfig thật của bạn thì phần nộp bài và trang Teacher mới hoạt động.</div></div>' : '')+
+      (CONFIG_IS_PLACEHOLDER ? '<div class="banner bad" style="margin-bottom:22px;"><div><strong>Supabase chưa được cấu hình</strong>Mở docs/index.html, điền SUPABASE_URL và SUPABASE_ANON_KEY thật thì phần nộp bài và trang Teacher mới hoạt động.</div></div>' : '')+
       '<div class="hero">'+
         '<h1>Word to Sentence exercises</h1>'+
         '<p>Pick a unit from Barron’s Essential Words for the IELTS, choose a word, read the passage it appears in, then write your own sentences for your teacher’s log.</p>'+
@@ -619,7 +605,7 @@
         '<div class="passage">'+sentencesHtml+'</div>'+
         '<h2 style="margin:26px 0 14px; font-size:1.2rem;">Your log</h2>'+
         promptsHtml+
-        (CONFIG_IS_PLACEHOLDER ? '<div class="banner bad" style="margin-bottom:14px;"><div><strong>Firebase chưa cấu hình</strong>Bài nộp sẽ không lưu được cho đến khi điền firebaseConfig thật.</div></div>' : '')+
+        (CONFIG_IS_PLACEHOLDER ? '<div class="banner bad" style="margin-bottom:14px;"><div><strong>Supabase chưa cấu hình</strong>Bài nộp sẽ không lưu được cho đến khi điền SUPABASE_URL/SUPABASE_ANON_KEY thật.</div></div>' : '')+
         '<button class="btn block" id="btn-submit">Submit log</button>';
 
       document.getElementById("btn-submit").addEventListener("click", handleSubmit);
@@ -641,23 +627,29 @@
       btn.disabled = true; btn.textContent = "Submitting…";
 
       var payload = {
-        fullName: state.fullName.trim(),
+        full_name: state.fullName.trim(),
         email: state.email.trim(),
-        className: state.resolvedClass,
-        unitId: unit.id,
-        unitNumber: unit.number,
-        unitTheme: unit.theme,
-        wordSlug: word.slug,
+        class_name: state.resolvedClass,
+        unit_id: unit.id,
+        unit_number: unit.number,
+        unit_theme: unit.theme,
+        word_slug: word.slug,
         word: word.word,
         prompts: word.prompts,
         answers: state.answers,
-        submittedAt: new Date().toISOString()
+        submitted_at: new Date().toISOString()
       };
 
-      if (db){
-        db.collection("submissions").add(payload).then(function(){
-          state.step = "done";
-          state.savedRemotely = true;
+      if (sb){
+        sb.from("submissions").insert(payload).then(function(res){
+          if (res.error){
+            state.step = "done";
+            state.savedRemotely = false;
+            state.saveError = res.error.message || "Could not reach the server.";
+          } else {
+            state.step = "done";
+            state.savedRemotely = true;
+          }
           paint();
         }).catch(function(err){
           state.step = "done";
@@ -668,7 +660,7 @@
       } else {
         state.step = "done";
         state.savedRemotely = false;
-        state.saveError = "Firebase chưa được cấu hình trên trang này.";
+        state.saveError = "Supabase chưa được cấu hình trên trang này.";
         paint();
       }
     }
@@ -729,7 +721,7 @@
     if (CONFIG_IS_PLACEHOLDER){
       app.innerHTML =
         '<div class="hero"><h1>Teacher dashboard</h1></div>'+
-        '<div class="banner bad"><div><strong>Firebase chưa được cấu hình</strong>Điền firebaseConfig thật trong public/index.html để đăng nhập và xem bài nộp.</div></div>';
+        '<div class="banner bad"><div><strong>Supabase chưa được cấu hình</strong>Điền SUPABASE_URL/SUPABASE_ANON_KEY thật trong docs/index.html để đăng nhập và xem bài nộp.</div></div>';
       return;
     }
 
@@ -738,10 +730,16 @@
       '<div id="teacher-body"><div class="banner neutral"><div><strong>Checking access&hellip;</strong></div></div></div>';
 
     stopAuthListener();
-    authUnsub = auth.onAuthStateChanged(function(user){
-      if (user) renderDashboard(user);
+    sb.auth.getSession().then(function(res){
+      var session = res.data && res.data.session;
+      if (session) renderDashboard(session.user);
       else renderLogin();
     });
+    var sub = sb.auth.onAuthStateChange(function(event, session){
+      if (session) renderDashboard(session.user);
+      else renderLogin();
+    });
+    authUnsub = sub.data.subscription;
   }
 
   function renderLogin(){
@@ -753,7 +751,7 @@
         '<div class="field" id="f-login-pass"><label for="login-pass">Password</label><input id="login-pass" type="password"></div>'+
         '<div id="login-error" class="banner bad" style="display:none; margin-bottom:12px;"><div></div></div>'+
         '<button class="btn block" id="btn-login">Sign in</button>'+
-        '<p class="muted" style="margin-top:10px; font-size:0.82rem;">Teacher accounts are created manually in the Firebase console (Authentication &rarr; Users).</p>'+
+        '<p class="muted" style="margin-top:10px; font-size:0.82rem;">Teacher accounts are created manually in the Supabase dashboard (Authentication &rarr; Users &rarr; Add user, with Auto Confirm checked).</p>'+
       '</div>';
 
     document.getElementById("btn-login").addEventListener("click", function(){
@@ -761,9 +759,11 @@
       var pass = document.getElementById("login-pass").value;
       var errBox = document.getElementById("login-error");
       errBox.style.display = "none";
-      auth.signInWithEmailAndPassword(email, pass).catch(function(err){
-        errBox.style.display = "flex";
-        errBox.querySelector("div").textContent = err.message || "Could not sign in.";
+      sb.auth.signInWithPassword({ email: email, password: pass }).then(function(res){
+        if (res.error){
+          errBox.style.display = "flex";
+          errBox.querySelector("div").textContent = res.error.message || "Could not sign in.";
+        }
       });
     });
   }
@@ -775,6 +775,7 @@
     body.innerHTML =
       '<div class="toolbar">'+
         '<span class="muted">Signed in as '+escapeHtml(user.email || "teacher")+'</span>'+
+        '<button class="btn ghost small" id="btn-refresh">Refresh</button>'+
         '<button class="btn ghost small" id="btn-signout">Sign out</button>'+
       '</div>'+
       '<div class="toolbar">'+
@@ -785,37 +786,42 @@
       '</div>'+
       '<div id="teacher-list"><div class="banner neutral"><div><strong>Loading submissions&hellip;</strong></div></div></div>';
 
-    document.getElementById("btn-signout").addEventListener("click", function(){ auth.signOut(); });
-
-    var loadingTimer = setTimeout(function(){
-      var list = document.getElementById("teacher-list");
-      if (list) list.innerHTML = '<div class="banner neutral"><div><strong>Still loading&hellip;</strong>This is taking longer than usual.</div></div>';
-    }, 10000);
+    document.getElementById("btn-signout").addEventListener("click", function(){ sb.auth.signOut(); });
+    document.getElementById("btn-refresh").addEventListener("click", loadSubmissions);
 
     var allDocs = [];
-    stopTeacherListener();
-    teacherUnsub = db.collection("submissions").orderBy("submittedAt", "desc").limit(300).onSnapshot(
-      function(snap){
-        clearTimeout(loadingTimer);
-        allDocs = snap.docs.map(function(d){ return d.data(); });
-        renderList();
-      },
-      function(err){
-        clearTimeout(loadingTimer);
-        var list = document.getElementById("teacher-list");
-        if (list) list.innerHTML = '<div class="banner bad"><div><strong>Could not load submissions</strong>'+escapeHtml((err && err.message) || "Unknown error")+'</div></div>';
-      }
-    );
-
     var filterEl = document.getElementById("filter-unit");
     filterEl.addEventListener("change", renderList);
+
+    loadSubmissions();
+
+    function loadSubmissions(){
+      var list = document.getElementById("teacher-list");
+      if (list) list.innerHTML = '<div class="banner neutral"><div><strong>Loading submissions&hellip;</strong></div></div>';
+
+      var loadingTimer = setTimeout(function(){
+        var l = document.getElementById("teacher-list");
+        if (l) l.innerHTML = '<div class="banner neutral"><div><strong>Still loading&hellip;</strong>This is taking longer than usual.</div></div>';
+      }, 10000);
+
+      sb.from("submissions").select("*").order("submitted_at", { ascending:false }).limit(300).then(function(res){
+        clearTimeout(loadingTimer);
+        if (res.error){
+          var l = document.getElementById("teacher-list");
+          if (l) l.innerHTML = '<div class="banner bad"><div><strong>Could not load submissions</strong>'+escapeHtml(res.error.message || "Unknown error")+'</div></div>';
+          return;
+        }
+        allDocs = res.data || [];
+        renderList();
+      });
+    }
 
     function renderList(){
       var list = document.getElementById("teacher-list");
       var countEl = document.getElementById("result-count");
       if (!list) return;
       var filterUnit = filterEl.value;
-      var rows = allDocs.filter(function(d){ return !filterUnit || d.unitId === filterUnit; });
+      var rows = allDocs.filter(function(d){ return !filterUnit || d.unit_id === filterUnit; });
       if (countEl) countEl.textContent = rows.length + (rows.length===1 ? " submission" : " submissions");
       if (!rows.length){
         list.innerHTML = '<div class="banner neutral"><div><strong>No submissions yet</strong>Logs will appear here as students finish an exercise.</div></div>';
@@ -824,11 +830,11 @@
       var trs = rows.map(function(r, i){
         return (
           '<tr class="data-row" data-i="'+i+'" tabindex="0">'+
-            '<td>'+escapeHtml(r.fullName||"")+'</td>'+
+            '<td>'+escapeHtml(r.full_name||"")+'</td>'+
             '<td>'+escapeHtml(r.email||"")+'</td>'+
-            '<td>'+escapeHtml(r.className||"")+'</td>'+
-            '<td>U'+escapeHtml(r.unitNumber)+' &middot; '+escapeHtml(r.word||"")+'</td>'+
-            '<td>'+escapeHtml(formatDateTime(r.submittedAt))+'</td>'+
+            '<td>'+escapeHtml(r.class_name||"")+'</td>'+
+            '<td>U'+escapeHtml(r.unit_number)+' &middot; '+escapeHtml(r.word||"")+'</td>'+
+            '<td>'+escapeHtml(formatDateTime(r.submitted_at))+'</td>'+
           '</tr>'
         );
       }).join("");
