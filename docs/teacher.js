@@ -3,6 +3,8 @@ import { backend, requestTimedOut, withRequestDeadline } from "./backend.js";
 import { escapeHtml, formatDateTime } from "./ui.js";
 
 const sb = backend.client;
+const vietnamOffsetMs = 7 * 60 * 60 * 1000;
+const dayMs = 24 * 60 * 60 * 1000;
 
 /** @returns {(() => void)|undefined} Cleanup for the session listener and any list request. */
 export function mountTeacher(app, isCurrentView){
@@ -137,6 +139,9 @@ function renderDashboard(body, user){
       '<select id="filter-unit" aria-label="Filter by unit"><option value="">All units</option>'+
         UNITS.map(function(u){ return '<option value="'+u.id+'">Unit '+u.number+': '+escapeHtml(u.theme)+'</option>'; }).join("")+
       '</select>'+
+      '<label class="teacher-date">Từ ngày <input type="date" id="filter-date-from" aria-describedby="teacher-timezone"></label>'+
+      '<label class="teacher-date">Đến ngày <input type="date" id="filter-date-to" aria-describedby="teacher-timezone"></label>'+
+      '<span class="muted" id="teacher-timezone">Giờ Việt Nam (UTC+7)</span>'+
       '<span class="muted" id="result-count" aria-live="polite"></span>'+
     '</div>'+
     '<div id="teacher-list"></div>'+
@@ -151,12 +156,17 @@ function renderDashboard(body, user){
   var list = document.getElementById("teacher-list");
   var countEl = document.getElementById("result-count");
   var filterEl = document.getElementById("filter-unit");
+  const fromDate = document.getElementById("filter-date-from");
+  const toDate = document.getElementById("filter-date-to");
   var prev = document.getElementById("btn-prev");
   var next = document.getElementById("btn-next");
   var pageSize = 50;
   var page = 0;
   let loading;
-  filterEl.addEventListener("change", function(){ page = 0; loadSubmissions(); });
+  [filterEl, fromDate, toDate].forEach(filter => filter.addEventListener("change", function(){
+    page = 0;
+    loadSubmissions();
+  }));
   prev.addEventListener("click", function(){ page--; loadSubmissions(); });
   next.addEventListener("click", function(){ page++; loadSubmissions(); });
 
@@ -165,20 +175,33 @@ function renderDashboard(body, user){
 
   async function loadSubmissions(){
     loading?.abort();
-    const controller = new AbortController();
-    loading = controller;
-    var start = page * pageSize;
-    list.innerHTML = '<div class="banner neutral" role="status"><strong>Loading submissions…</strong></div>';
     countEl.textContent = "";
     prev.disabled = next.disabled = true;
+
+    const from = fromDate.valueAsNumber;
+    const through = toDate.valueAsNumber;
+    if (fromDate.validity.badInput || toDate.validity.badInput || from > through) {
+      const message = from > through ? "Từ ngày phải trước hoặc bằng Đến ngày." : "Vui lòng nhập ngày hợp lệ.";
+      list.innerHTML = '<div class="banner bad" role="alert">'+message+'</div>';
+      return;
+    }
+
+    const controller = new AbortController();
+    loading = controller;
+    const start = page * pageSize;
+    list.innerHTML = '<div class="banner neutral" role="status"><strong>Loading submissions…</strong></div>';
 
     function isCurrentRequest(){
       return !controller.signal.aborted && list.isConnected;
     }
 
-    var query = sb.from("submissions").select("full_name,email,class_name,unit_number,word,submitted_at,prompts,answers");
-    if (filterEl.value) query = query.eq("unit_id", filterEl.value);
     try {
+      let query = sb.from("submissions").select("full_name,email,class_name,unit_number,word,submitted_at,prompts,answers");
+      if (filterEl.value) query = query.eq("unit_id", filterEl.value);
+      // Date inputs give UTC midnight for the selected calendar day. Shift the bounds to Vietnam time.
+      if (!Number.isNaN(from)) query = query.gte("submitted_at", new Date(from - vietnamOffsetMs).toISOString());
+      // An exclusive bound at the next midnight includes the entire last day, including fractional seconds.
+      if (!Number.isNaN(through)) query = query.lt("submitted_at", new Date(through + dayMs - vietnamOffsetMs).toISOString());
       // Request one extra row to find the next page without a count query.
       const { data, error } = await withRequestDeadline(signal =>
         query.order("submitted_at", { ascending:false }).order("id", { ascending:false })

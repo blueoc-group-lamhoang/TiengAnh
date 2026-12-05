@@ -5,7 +5,8 @@ export function escapeHtml(value) {
 }
 
 const dateFormat = new Intl.DateTimeFormat(undefined, {
-  year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"
+  year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
+  timeZone: "Asia/Ho_Chi_Minh"
 });
 
 export function formatDateTime(value) {

@@ -65,7 +65,8 @@ log; chỉ giáo viên cần đăng nhập để xem trang Teacher.
 - Mở https://tuoitantuong-ui.github.io/TiengAnh/ → chọn 1 từ → làm bài → Submit.
   Nếu cấu hình đúng, sẽ thấy "Log submitted".
 - Mở `.../#teacher` và đăng nhập bằng tài khoản đã được cấp quyền ở bước 3.
-  Lọc theo Unit, chuyển trang hoặc bấm vào một dòng để đọc chi tiết.
+  Lọc theo Unit hoặc khoảng ngày nộp theo giờ Việt Nam, chuyển trang hoặc bấm
+  vào một dòng để đọc chi tiết.
 - Câu đang viết được lưu trong tab hiện tại. Học viên có thể tải lại trang và
   tiếp tục, hoặc bấm **Try again** nếu lần nộp trước gặp lỗi.
 
