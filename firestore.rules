@@ -1,0 +1,25 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Students submit logs with no login required (public create-only).
+    // Only a signed-in teacher account (created manually in the Firebase
+    // console under Authentication -> Users) can read, edit or delete them.
+    match /submissions/{submissionId} {
+      allow create: if isValidSubmission(request.resource.data);
+      allow read, update, delete: if request.auth != null;
+    }
+  }
+
+  function isValidSubmission(data) {
+    return data.keys().hasAll(['fullName', 'email', 'className', 'unitId', 'wordSlug', 'answers', 'submittedAt'])
+      && data.fullName is string && data.fullName.size() > 0 && data.fullName.size() < 200
+      && data.email is string && data.email.size() > 0 && data.email.size() < 200
+      && data.className is string && data.className.size() > 0 && data.className.size() < 200
+      && data.unitId is string
+      && data.wordSlug is string
+      && data.answers is list && data.answers.size() <= 5
+      && data.submittedAt is string;
+  }
+}

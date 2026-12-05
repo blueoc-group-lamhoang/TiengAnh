@@ -1,0 +1,866 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>UNI IELTS Exercise Portal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#f6f2e8;
+    --surface:#ffffff;
+    --surface-sunken:#efe9da;
+    --ink:#211c15;
+    --ink-soft:#5c5546;
+    --border:#ddd3bd;
+    --accent:#2d4a63;
+    --accent-ink:#ffffff;
+    --accent-soft:#e3ebee;
+    --mark-bg:#f3dca0;
+    --mark-ink:#5a4111;
+    --good:#2f6b3a;
+    --good-soft:#e2efe2;
+    --bad:#a4332a;
+    --bad-soft:#f6e3e1;
+    --radius:14px;
+    --font-display:'Fraunces', Georgia, serif;
+    --font-body:'Figtree', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --bg:#14151a; --surface:#1d1f26; --surface-sunken:#262933; --ink:#ece8dd; --ink-soft:#a7a391;
+      --border:#383b45; --accent:#7fa6c4; --accent-ink:#10161c; --accent-soft:#232e38;
+      --mark-bg:#4a3c1c; --mark-ink:#f1d78d; --good:#7fbd8a; --good-soft:#1c2a1d; --bad:#e08b83; --bad-soft:#2d1d1b;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"]{
+    --bg:#14151a; --surface:#1d1f26; --surface-sunken:#262933; --ink:#ece8dd; --ink-soft:#a7a391;
+    --border:#383b45; --accent:#7fa6c4; --accent-ink:#10161c; --accent-soft:#232e38;
+    --mark-bg:#4a3c1c; --mark-ink:#f1d78d; --good:#7fbd8a; --good-soft:#1c2a1d; --bad:#e08b83; --bad-soft:#2d1d1b;
+    color-scheme: dark;
+  }
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; padding:0; background:var(--bg); }
+  body{ font-family:var(--font-body); color:var(--ink); line-height:1.55; -webkit-font-smoothing:antialiased; }
+  h1,h2,h3{ font-family:var(--font-display); font-weight:600; text-wrap:balance; margin:0; }
+  a{ color:var(--accent); }
+  button, select, input, textarea{ font-family:inherit; font-size:1rem; }
+  button{ cursor:pointer; }
+  button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible{
+    outline:2px solid var(--accent); outline-offset:2px;
+  }
+  header.site{ position:sticky; top:0; z-index:5; background:var(--bg); border-bottom:1px solid var(--border); }
+  .site-inner{ max-width:880px; margin:0 auto; padding:14px 20px; display:flex; align-items:center; justify-content:space-between; gap:16px; }
+  .brand{ display:flex; align-items:center; gap:10px; text-decoration:none; color:var(--ink); }
+  .brand-mark{ width:34px; height:34px; border-radius:9px; background:var(--accent); color:var(--accent-ink);
+    display:flex; align-items:center; justify-content:center; font-family:var(--font-display); font-weight:700; font-size:1.05rem; flex:none; }
+  .brand-text{ display:flex; flex-direction:column; line-height:1.15; }
+  .brand-text strong{ font-family:var(--font-display); font-size:1.08rem; }
+  .brand-text span{ font-size:0.78rem; color:var(--ink-soft); }
+  nav.site-nav{ display:flex; gap:4px; }
+  nav.site-nav a{ text-decoration:none; color:var(--ink-soft); font-weight:600; font-size:0.92rem; padding:8px 12px; border-radius:999px; }
+  nav.site-nav a:hover{ background:var(--surface-sunken); color:var(--ink); }
+  nav.site-nav a.active{ background:var(--accent-soft); color:var(--accent); }
+  main{ max-width:880px; margin:0 auto; padding:28px 20px 80px; }
+  .crumbs{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:0.9rem; color:var(--ink-soft); margin-bottom:18px; }
+  .crumbs a{ color:var(--ink-soft); text-decoration:none; font-weight:600; }
+  .crumbs a:hover{ color:var(--accent); }
+  .crumbs b{ color:var(--ink); }
+  .hero{ margin-bottom:30px; }
+  .hero h1{ font-size:clamp(1.7rem, 4vw, 2.3rem); margin-bottom:10px; }
+  .hero p{ color:var(--ink-soft); max-width:62ch; margin:0; }
+  .grid{ display:grid; grid-template-columns:repeat(auto-fill, minmax(260px,1fr)); gap:16px; }
+  .card{ background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:20px; display:flex; flex-direction:column; gap:10px; }
+  .unit-card .unit-kicker{ font-size:0.78rem; letter-spacing:0.02em; color:var(--ink-soft); font-weight:600; text-transform:uppercase; }
+  .unit-card h3{ font-size:1.25rem; }
+  .unit-card .word-tags{ display:flex; flex-wrap:wrap; gap:6px; margin-top:2px; }
+  .tag{ background:var(--surface-sunken); border:1px solid var(--border); color:var(--ink-soft); font-size:0.78rem; padding:3px 9px; border-radius:999px; font-weight:600; }
+  .card-footer{ margin-top:auto; padding-top:8px; }
+  .btn{ display:inline-flex; align-items:center; justify-content:center; gap:6px; border:1px solid var(--accent); background:var(--accent); color:var(--accent-ink);
+    font-weight:700; padding:10px 16px; border-radius:10px; text-decoration:none; transition:opacity .15s ease; line-height:1.2; }
+  .btn:hover{ opacity:0.9; }
+  .btn:disabled{ opacity:0.5; cursor:not-allowed; }
+  .btn.secondary{ background:transparent; color:var(--accent); }
+  .btn.ghost{ background:transparent; color:var(--ink-soft); border-color:var(--border); }
+  .btn.block{ width:100%; }
+  .btn.small{ padding:7px 12px; font-size:0.85rem; }
+  .word-card{ cursor:pointer; }
+  .word-card .pos{ font-style:italic; color:var(--ink-soft); font-size:0.88rem; }
+  .word-card .def{ color:var(--ink-soft); font-size:0.92rem; }
+  .word-card .headword{ font-family:var(--font-display); font-size:1.2rem; font-weight:600; }
+  .pill{ display:inline-flex; align-items:center; gap:8px; background:var(--surface-sunken); border:1px solid var(--border); border-radius:999px; padding:8px 16px; font-weight:600; font-size:0.92rem; }
+  .field{ display:flex; flex-direction:column; gap:6px; margin-bottom:16px; }
+  .field label{ font-weight:700; font-size:0.92rem; }
+  .field input, .field select, .field textarea{ background:var(--surface); border:1px solid var(--border); color:var(--ink); border-radius:10px; padding:11px 13px; width:100%; }
+  .field textarea{ resize:vertical; min-height:72px; }
+  .field .hint{ font-size:0.8rem; color:var(--ink-soft); }
+  .field.has-error input, .field.has-error select, .field.has-error textarea{ border-color:var(--bad); }
+  .field .error-msg{ font-size:0.8rem; color:var(--bad); display:none; }
+  .field.has-error .error-msg{ display:block; }
+  .passage{ background:var(--surface-sunken); border:1px solid var(--border); border-radius:var(--radius); padding:20px 22px; font-size:1.02rem; }
+  .passage mark{ background:var(--mark-bg); color:var(--mark-ink); padding:0 3px; border-radius:4px; box-decoration-break:clone; }
+  .banner{ border-radius:var(--radius); padding:16px 18px; display:flex; gap:12px; align-items:flex-start; }
+  .banner.good{ background:var(--good-soft); color:var(--good); }
+  .banner.bad{ background:var(--bad-soft); color:var(--bad); }
+  .banner.neutral{ background:var(--surface-sunken); color:var(--ink-soft); border:1px solid var(--border); }
+  .banner strong{ display:block; color:var(--ink); font-family:var(--font-body); }
+  table.log-table{ width:100%; border-collapse:collapse; font-size:0.9rem; }
+  table.log-table th, table.log-table td{ text-align:left; padding:10px 8px; border-bottom:1px solid var(--border); vertical-align:top; }
+  table.log-table th{ color:var(--ink-soft); font-size:0.78rem; text-transform:uppercase; letter-spacing:0.02em; }
+  .table-wrap{ overflow-x:auto; border:1px solid var(--border); border-radius:var(--radius); background:var(--surface); }
+  .table-wrap table{ margin:0; }
+  .table-wrap th:first-child, .table-wrap td:first-child{ padding-left:16px; }
+  .toolbar{ display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-bottom:16px; }
+  .toolbar select{ background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:8px 10px; color:var(--ink); }
+  .expand-row td{ background:var(--surface-sunken); }
+  .answer-item{ margin-bottom:8px; }
+  .answer-item .q{ font-weight:700; font-size:0.85rem; }
+  .answer-item .a{ color:var(--ink-soft); }
+  .section-title{ margin-bottom:14px; }
+  .muted{ color:var(--ink-soft); }
+  .login-box{ max-width:360px; }
+  @media (max-width:520px){ .site-inner{ padding:12px 16px; } main{ padding:20px 16px 60px; } }
+</style>
+</head>
+<body>
+<header class="site">
+  <div class="site-inner">
+    <a class="brand" href="#home">
+      <span class="brand-mark">U</span>
+      <span class="brand-text"><strong>UNI IELTS</strong><span>Exercise Portal</span></span>
+    </a>
+    <nav class="site-nav" id="siteNav">
+      <a href="#home" data-route="home">Home</a>
+      <a href="#teacher" data-route="teacher">Teacher</a>
+    </nav>
+  </div>
+</header>
+<main id="app"></main>
+
+<!-- Firebase compat SDK: swap the version below if you prefer a newer one -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script>
+(function(){
+  "use strict";
+
+  // ======================================================================
+  // 1) PASTE YOUR OWN FIREBASE PROJECT CONFIG HERE
+  //    Firebase console -> Project settings -> General -> Your apps -> Web app
+  // ======================================================================
+  var firebaseConfig = {
+    apiKey: "YOUR_API_KEY",
+    authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
+    projectId: "YOUR_PROJECT_ID",
+    storageBucket: "YOUR_PROJECT_ID.appspot.com",
+    messagingSenderId: "YOUR_SENDER_ID",
+    appId: "YOUR_APP_ID"
+  };
+  var CONFIG_IS_PLACEHOLDER = firebaseConfig.apiKey === "YOUR_API_KEY";
+
+  var db = null, auth = null;
+  if (!CONFIG_IS_PLACEHOLDER){
+    firebase.initializeApp(firebaseConfig);
+    db = firebase.firestore();
+    auth = firebase.auth();
+  }
+
+  // ---------- content data ----------
+  var UNITS = [
+    {
+      id:"u7", number:7, theme:"Business",
+      words:[
+        { slug:"confront", word:"confront", pos:"verb", def:"to face a difficult situation or person directly and deal with it",
+          sentences:[
+            "The regional office had missed its monthly target for the third time running, and nobody wanted to bring it up at the meeting.",
+            "Reports were read aloud, numbers were skipped over, and the room stayed quiet.",
+            "Then the new operations manager decided to confront the shortfall directly, naming the exact process that had failed.",
+            "Her directness surprised the team, but it also broke the silence that had built up for weeks.",
+            "By the following Monday, three fixes were already underway."
+          ], mark:2,
+          prompts:[
+            "Write a sentence using confront about a problem you had to deal with directly at work, school, or home.",
+            "Write a sentence using confront in a situation involving another person, not a process or a problem."
+          ]
+        },
+        { slug:"merger", word:"merger", pos:"noun", def:"the joining of two companies into one",
+          sentences:[
+            "For months, rumors had circulated that the two logistics firms were discussing a deal.",
+            "Staff on both sides worried about job security and clashing company cultures.",
+            "When the merger was finally announced in March, it created the largest delivery network in the region.",
+            "Customers barely noticed the change, but employees spent the next year adjusting to new systems and reporting lines.",
+            "Analysts later called it one of the smoothest deals of the decade."
+          ], mark:2,
+          prompts:[
+            "Write a sentence using merger to describe two organizations, teams, or ideas combining into one.",
+            "Write a sentence using merger about a merger you have read about or heard of in the news."
+          ]
+        },
+        { slug:"revenue", word:"revenue", pos:"noun", def:"income that a business receives from its normal activities",
+          sentences:[
+            "The café had built a loyal following since opening three years earlier.",
+            "Its revenue grew steadily each quarter, helped by a small loyalty programme and a menu that changed with the seasons.",
+            "The owner reinvested most of the profit into a second location rather than taking a salary increase.",
+            "By the time the second branch opened, the original café was already covering both rents.",
+            "Staff joked that the loyalty cards had built the business more than any advertisement had."
+          ], mark:1,
+          prompts:[
+            "Write a sentence using revenue to describe how a business, school, or organization earns money.",
+            "Write a sentence using revenue comparing two different time periods (for example, this year and last year)."
+          ]
+        },
+        { slug:"feasible", word:"feasible", pos:"adjective", def:"possible to do easily or practically",
+          sentences:[
+            "The design team proposed an ambitious plan: deliver orders within one hour anywhere in the city.",
+            "Engineers spent two weeks mapping routes, warehouse locations, and staffing needs.",
+            "They concluded that the plan was feasible only in the three densest districts, not citywide.",
+            "Rather than scrap the idea, management launched it as a pilot in those districts first.",
+            "Within six months, the service had expanded to two more areas using lessons from the pilot."
+          ], mark:2,
+          prompts:[
+            "Write a sentence using feasible about a plan or idea you think could realistically work.",
+            "Write a sentence using feasible about something you believe is NOT realistic, using 'not feasible'."
+          ]
+        },
+        { slug:"entrepreneur", word:"entrepreneur", pos:"noun", def:"a person who starts and runs a business, taking on financial risk",
+          sentences:[
+            "Before she turned twenty-five, Mai had already closed one business and started another.",
+            "As an entrepreneur, she treated the first failure as a lesson rather than an ending, studying exactly where the costs had gone wrong.",
+            "Her second venture, a small chain of refill shops for household products, broke even within its first year.",
+            "She now mentors university students who want to start their own companies.",
+            "Her advice is always the same: test the idea with real customers before spending heavily on it."
+          ], mark:1,
+          prompts:[
+            "Write a sentence using entrepreneur to describe someone you know, admire, or have read about.",
+            "Write a sentence using entrepreneur about the qualities you think a successful one needs."
+          ]
+        }
+      ]
+    },
+    {
+      id:"u3", number:3, theme:"Education",
+      words:[
+        { slug:"curriculum", word:"curriculum", pos:"noun", def:"the subjects and content taught in a course or school",
+          sentences:[
+            "Parents at the school meeting had one main complaint: students were graduating without basic digital skills.",
+            "Teachers agreed but pointed out that the timetable was already full.",
+            "After months of debate, the school revised its curriculum to include a compulsory computing module from age twelve.",
+            "Some older teachers needed extra training to deliver it confidently.",
+            "Two years later, the change was considered one of the most successful in the school's recent history."
+          ], mark:2,
+          prompts:[
+            "Write a sentence using curriculum about a subject you think should be added to or removed from school programmes.",
+            "Write a sentence using curriculum comparing the curriculum of two different schools, countries, or time periods."
+          ]
+        },
+        { slug:"literacy", word:"literacy", pos:"noun", def:"the ability to read and write",
+          sentences:[
+            "The village had no secondary school until a decade ago, and most adults over forty had never learned to read.",
+            "A government literacy programme sent volunteer teachers to run evening classes twice a week.",
+            "Attendance was low at first, since many adults felt embarrassed to be learning alongside teenagers.",
+            "A local radio drama that featured an adult literacy class helped change that attitude within a year.",
+            "By the programme's end, over three hundred adults could read a newspaper for the first time."
+          ], mark:1,
+          prompts:[
+            "Write a sentence using literacy about reading or writing skills in your own country or community.",
+            "Write a sentence using literacy with a different meaning, such as 'digital literacy' or 'financial literacy'."
+          ]
+        },
+        { slug:"scholarship", word:"scholarship", pos:"noun", def:"money given to a student to help pay for their education, usually because of ability",
+          sentences:[
+            "Minh had always wanted to study engineering abroad, but his family could not afford international tuition fees.",
+            "He spent his final year of school preparing test scores and writing application essays late into the night.",
+            "A full scholarship from a partner university finally covered both tuition and living costs.",
+            "His younger sister now keeps his acceptance letter pinned above her desk as motivation.",
+            "Minh says the hardest part was not the exams, but believing he had a real chance."
+          ], mark:2,
+          prompts:[
+            "Write a sentence using scholarship about a scholarship you know of, have applied for, or would like to receive.",
+            "Write a sentence using scholarship about what a scholarship usually requires from a student (grades, an essay, an interview, etc.)."
+          ]
+        },
+        { slug:"mentor", word:"mentor", pos:"noun / verb", def:"a more experienced person who advises and guides someone less experienced; to guide someone this way",
+          sentences:[
+            "In her first month as a junior nurse, Lan made a medication error that frightened her badly.",
+            "Rather than report it quietly, her supervisor chose to mentor her through the following weeks instead of simply reprimanding her.",
+            "They reviewed every shift together until Lan's confidence returned.",
+            "Years later, Lan became known on the ward for doing the same with new graduates.",
+            "She says she still remembers exactly how it felt to be given a second chance."
+          ], mark:1,
+          prompts:[
+            "Write a sentence using mentor about someone who has guided or mentored you.",
+            "Write a sentence using mentor about mentoring someone else, even informally."
+          ]
+        },
+        { slug:"aptitude", word:"aptitude", pos:"noun", def:"a natural ability or talent for doing something",
+          sentences:[
+            "As a child, Duc disliked most school subjects except mathematics, which came to him with almost no effort.",
+            "His teachers noticed early that solving problems felt less like work to him than it did to his classmates.",
+            "A school counsellor eventually described his aptitude for numbers as rare enough to build a career around.",
+            "He went on to study actuarial science, a field few of his classmates had even heard of.",
+            "Duc still says he was lucky that someone noticed before he had decided he simply disliked school."
+          ], mark:2,
+          prompts:[
+            "Write a sentence using aptitude about something you have a natural aptitude for.",
+            "Write a sentence using aptitude about how an aptitude is different from a skill someone has worked hard to learn."
+          ]
+        }
+      ]
+    },
+    {
+      id:"u12", number:12, theme:"Environment",
+      words:[
+        { slug:"sustainable", word:"sustainable", pos:"adjective", def:"able to continue over time without damaging resources or causing harm",
+          sentences:[
+            "The fishing village had depended on the same bay for three generations, but catches had been falling for years.",
+            "Elders remembered boats returning full within a few hours; now crews stayed out until dark.",
+            "A cooperative of local fishers agreed on new, more sustainable limits, resting certain areas of the bay each season.",
+            "The first year was financially difficult, with smaller catches sold at higher prices to cover the gap.",
+            "By the third year, fish stocks had visibly recovered, and the limits became permanent."
+          ], mark:2,
+          prompts:[
+            "Write a sentence using sustainable about a sustainable practice in daily life, business, or farming.",
+            "Write a sentence using sustainable about something you think is NOT sustainable in its current form."
+          ]
+        },
+        { slug:"emission", word:"emission", pos:"noun", def:"something, especially gas, that is released into the air",
+          sentences:[
+            "The city had some of the worst air quality readings in the region every winter.",
+            "Officials traced a large share of the emission problem to older diesel buses running outdated engines.",
+            "Replacing the entire fleet at once was impossible, so the city prioritized the routes passing closest to schools and hospitals first.",
+            "Within two years, those routes showed a measurable drop in particulate readings.",
+            "The remaining buses are now scheduled for replacement over the following five years."
+          ], mark:1,
+          prompts:[
+            "Write a sentence using emission about a source of emissions you are aware of (traffic, factories, farming, etc.).",
+            "Write a sentence using emission about a way to reduce emissions."
+          ]
+        },
+        { slug:"deplete", word:"deplete", pos:"verb", def:"to reduce the amount of something, especially a resource, until little remains",
+          sentences:[
+            "The aquifer beneath the farming region had supplied free irrigation water for decades, so few farmers monitored how much they drew from it.",
+            "Wells that once reached water at twenty metres now needed to go twice as deep.",
+            "Officials eventually confirmed what hydrologists had warned for years: unregulated pumping had begun to deplete the aquifer faster than rainfall could refill it.",
+            "A rationing system was introduced, unevenly welcomed by farmers who had never needed one before.",
+            "Water levels have since stabilized, though they remain far below where they stood a generation ago."
+          ], mark:2,
+          prompts:[
+            "Write a sentence using deplete about a resource (water, energy, savings, patience, etc.) that can be depleted.",
+            "Write a sentence using deplete describing what happens after something is depleted."
+          ]
+        },
+        { slug:"renewable", word:"renewable", pos:"adjective", def:"describing a resource or energy source that is naturally replenished and does not run out",
+          sentences:[
+            "The island had relied entirely on imported diesel for electricity, shipped in weekly at high cost.",
+            "A pilot project installed a modest field of solar panels and a single wind turbine to test renewable alternatives.",
+            "Within its first year, the project covered nearly a third of the island's daytime electricity needs.",
+            "Diesel shipments were reduced but not eliminated, since the system still needed backup power on cloudy, windless days.",
+            "Plans are now underway to add battery storage so less diesel is needed after sunset."
+          ], mark:1,
+          prompts:[
+            "Write a sentence using renewable about a renewable energy source you know of.",
+            "Write a sentence comparing a renewable resource with a non-renewable one."
+          ]
+        },
+        { slug:"biodiversity", word:"biodiversity", pos:"noun", def:"the variety of plant and animal life in a particular habitat or in the world",
+          sentences:[
+            "The wetland had long been dismissed by developers as empty, unused land ideal for building.",
+            "A university survey team spent one rainy season cataloguing what actually lived there before any permits were approved.",
+            "Their report documented a level of biodiversity that surprised even local officials, including three bird species not previously recorded in the region.",
+            "The development was redesigned around a protected core area rather than cancelled outright.",
+            "Local schools now run a yearly field trip to the same wetland as part of their science curriculum."
+          ], mark:2,
+          prompts:[
+            "Write a sentence using biodiversity about a place with high or low biodiversity that you know of.",
+            "Write a sentence using biodiversity about why biodiversity matters, in your own words."
+          ]
+        }
+      ]
+    }
+  ];
+
+  var CLASS_OPTIONS = [
+    "IELTS Foundation – Mon/Wed",
+    "IELTS Intermediate – Tue/Thu",
+    "IELTS Advanced – Weekend",
+    "Business English Club"
+  ];
+
+  function findUnit(unitId){
+    for (var i=0;i<UNITS.length;i++){ if (UNITS[i].id===unitId) return UNITS[i]; }
+    return null;
+  }
+  function findWord(wordId){
+    for (var i=0;i<UNITS.length;i++){
+      var u = UNITS[i];
+      for (var j=0;j<u.words.length;j++){
+        if (u.id+"-"+u.words[j].slug === wordId) return { unit:u, word:u.words[j] };
+      }
+    }
+    return null;
+  }
+  function escapeHtml(s){
+    return String(s==null?"":s).replace(/[&<>"']/g, function(c){
+      return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c];
+    });
+  }
+  function formatDateTime(iso){
+    try{
+      var d = new Date(iso);
+      return d.toLocaleString(undefined, { year:"numeric", month:"short", day:"numeric", hour:"2-digit", minute:"2-digit" });
+    }catch(e){ return iso; }
+  }
+
+  // ---------- router ----------
+  var app = document.getElementById("app");
+  var teacherUnsub = null;
+  var authUnsub = null;
+
+  function stopTeacherListener(){
+    if (teacherUnsub){ try{ teacherUnsub(); }catch(e){} teacherUnsub = null; }
+  }
+  function stopAuthListener(){
+    if (authUnsub){ try{ authUnsub(); }catch(e){} authUnsub = null; }
+  }
+
+  function navLinkState(routeKey){
+    var links = document.querySelectorAll("#siteNav a");
+    links.forEach(function(a){
+      if (a.getAttribute("data-route")===routeKey) a.classList.add("active");
+      else a.classList.remove("active");
+    });
+  }
+
+  function route(){
+    var hash = (location.hash || "#home").slice(1);
+    if (hash !== "teacher"){ stopTeacherListener(); stopAuthListener(); }
+
+    if (hash === "home" || hash === ""){
+      navLinkState("home");
+      renderHome();
+    } else if (hash.indexOf("unit-") === 0){
+      navLinkState("home");
+      renderUnit(hash.slice(5));
+    } else if (hash.indexOf("word-") === 0){
+      navLinkState("home");
+      renderWord(hash.slice(5));
+    } else if (hash === "teacher"){
+      navLinkState("teacher");
+      renderTeacher();
+    } else {
+      navLinkState("home");
+      renderNotFound();
+    }
+    window.scrollTo(0,0);
+  }
+  window.addEventListener("hashchange", route);
+  document.addEventListener("DOMContentLoaded", route);
+  if (document.readyState !== "loading") route();
+
+  // ---------- views ----------
+  function renderHome(){
+    var unitCards = UNITS.map(function(u){
+      var tags = u.words.slice(0,5).map(function(w){ return '<span class="tag">'+escapeHtml(w.word)+'</span>'; }).join("");
+      return (
+        '<div class="card unit-card">'+
+          '<div class="unit-kicker">Barron’s Essential Words for the IELTS</div>'+
+          '<h3>Unit '+u.number+': '+escapeHtml(u.theme)+'</h3>'+
+          '<div class="muted">'+u.words.length+' words &middot; Word to Sentence</div>'+
+          '<div class="word-tags">'+tags+'</div>'+
+          '<div class="card-footer"><a class="btn block" href="#unit-'+u.id+'">Open unit</a></div>'+
+        '</div>'
+      );
+    }).join("");
+
+    app.innerHTML =
+      (CONFIG_IS_PLACEHOLDER ? '<div class="banner bad" style="margin-bottom:22px;"><div><strong>Firebase chưa được cấu hình</strong>Mở public/index.html, điền firebaseConfig thật của bạn thì phần nộp bài và trang Teacher mới hoạt động.</div></div>' : '')+
+      '<div class="hero">'+
+        '<h1>Word to Sentence exercises</h1>'+
+        '<p>Pick a unit from Barron’s Essential Words for the IELTS, choose a word, read the passage it appears in, then write your own sentences for your teacher’s log.</p>'+
+      '</div>'+
+      '<div class="grid">'+unitCards+'</div>';
+  }
+
+  function renderUnit(unitId){
+    var unit = findUnit(unitId);
+    if (!unit){ renderNotFound(); return; }
+    var wordCards = unit.words.map(function(w){
+      return (
+        '<div class="card word-card" data-word="'+unit.id+'-'+w.slug+'" tabindex="0" role="button" '+
+             'aria-label="Practice '+escapeHtml(w.word)+'">'+
+          '<div class="headword">'+escapeHtml(w.word)+'</div>'+
+          '<div class="pos">'+escapeHtml(w.pos)+'</div>'+
+          '<div class="def">'+escapeHtml(w.def)+'</div>'+
+          '<div class="card-footer"><span class="btn secondary small">Practice &rarr;</span></div>'+
+        '</div>'
+      );
+    }).join("");
+
+    app.innerHTML =
+      '<div class="crumbs"><a href="#home">Barron’s</a><span>&rsaquo;</span><b>Unit '+unit.number+' · '+escapeHtml(unit.theme)+'</b></div>'+
+      '<div class="hero">'+
+        '<h1>Unit '+unit.number+': '+escapeHtml(unit.theme)+'</h1>'+
+        '<p>Choose a word below to start its Word to Sentence exercise.</p>'+
+      '</div>'+
+      '<div class="grid">'+wordCards+'</div>';
+
+    app.querySelectorAll(".word-card").forEach(function(card){
+      function go(){ location.hash = "#word-"+card.getAttribute("data-word"); }
+      card.addEventListener("click", go);
+      card.addEventListener("keydown", function(e){ if (e.key==="Enter" || e.key===" "){ e.preventDefault(); go(); } });
+    });
+  }
+
+  function renderNotFound(){
+    app.innerHTML =
+      '<div class="banner neutral"><div><strong>Page not found</strong>That link doesn’t match an exercise. <a href="#home">Go back home</a>.</div></div>';
+  }
+
+  // ---- word exercise page ----
+  function renderWord(wordId){
+    var found = findWord(wordId);
+    if (!found){ renderNotFound(); return; }
+    var unit = found.unit, word = found.word;
+
+    var state = {
+      step: "register",
+      fullName: "",
+      email: "",
+      className: CLASS_OPTIONS[0],
+      customClass: "",
+      answers: word.prompts.map(function(){ return ""; }),
+      errors: {}
+    };
+
+    function crumbs(){
+      return '<div class="crumbs"><a href="#home">Barron’s</a><span>&rsaquo;</span>'+
+        '<a href="#unit-'+unit.id+'">Unit '+unit.number+'</a><span>&rsaquo;</span>'+
+        '<b>'+escapeHtml(unit.theme)+'</b></div>';
+    }
+
+    function paint(){
+      if (state.step === "register") paintRegister();
+      else if (state.step === "exercise") paintExercise();
+      else paintDone();
+    }
+
+    function paintRegister(){
+      app.innerHTML =
+        crumbs()+
+        '<div class="hero">'+
+          '<h1>Word to Sentence</h1>'+
+          '<p>Read the passage. The sentence that carries the word is marked for you — fill in the rest of your log.</p>'+
+        '</div>'+
+        '<div class="section-title" style="font-weight:700; font-size:0.85rem; text-transform:uppercase; letter-spacing:0.03em; color:var(--ink-soft);">Your exercise</div>'+
+        '<div class="pill" style="margin-bottom:22px;">Barron’s Essential Words for the IELTS &mdash; Unit '+unit.number+': '+escapeHtml(unit.theme)+' &middot; <b>'+escapeHtml(word.word)+'</b></div>'+
+        '<div class="field" id="f-name"><label for="in-name">Full name</label>'+
+          '<input id="in-name" type="text" placeholder="Your full name" value="'+escapeHtml(state.fullName)+'">'+
+          '<div class="error-msg">Please enter your full name.</div></div>'+
+        '<div class="field" id="f-email"><label for="in-email">Email</label>'+
+          '<input id="in-email" type="email" placeholder="email@example.com" value="'+escapeHtml(state.email)+'">'+
+          '<div class="error-msg">Please enter a valid email address.</div></div>'+
+        '<div class="field" id="f-class"><label for="in-class">Class</label>'+
+          '<select id="in-class">'+
+            CLASS_OPTIONS.map(function(c){ return '<option value="'+escapeHtml(c)+'"'+(state.className===c?' selected':'')+'>'+escapeHtml(c)+'</option>'; }).join("")+
+            '<option value="__other__"'+(state.className==="__other__"?' selected':'')+'>Other (type your class)</option>'+
+          '</select>'+
+          (state.className==="__other__" ? '<input id="in-class-custom" type="text" placeholder="Your class name" value="'+escapeHtml(state.customClass)+'" style="margin-top:8px;">' : '')+
+          '<div class="error-msg">Please choose or enter your class.</div></div>'+
+        '<button class="btn block" id="btn-start">Start</button>'+
+        '<p class="muted" style="margin-top:14px; font-size:0.85rem;">Your log is sent to your teacher when you finish.</p>';
+
+      document.getElementById("in-name").addEventListener("input", function(e){ state.fullName = e.target.value; });
+      document.getElementById("in-email").addEventListener("input", function(e){ state.email = e.target.value; });
+      document.getElementById("in-class").addEventListener("change", function(e){ state.className = e.target.value; paint(); });
+      var customEl = document.getElementById("in-class-custom");
+      if (customEl) customEl.addEventListener("input", function(e){ state.customClass = e.target.value; });
+
+      document.getElementById("btn-start").addEventListener("click", function(){
+        var ok = true;
+        state.errors = {};
+        if (!state.fullName.trim()){ state.errors.name = true; ok = false; }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(state.email.trim())){ state.errors.email = true; ok = false; }
+        var finalClass = state.className === "__other__" ? state.customClass.trim() : state.className;
+        if (!finalClass){ state.errors.klass = true; ok = false; }
+        if (!ok){
+          if (state.errors.name) document.getElementById("f-name").classList.add("has-error");
+          if (state.errors.email) document.getElementById("f-email").classList.add("has-error");
+          if (state.errors.klass) document.getElementById("f-class").classList.add("has-error");
+          return;
+        }
+        state.resolvedClass = finalClass;
+        state.step = "exercise";
+        paint();
+      });
+    }
+
+    function paintExercise(){
+      var sentencesHtml = word.sentences.map(function(s, i){
+        return i===word.mark ? ("<mark>"+escapeHtml(s)+"</mark>") : escapeHtml(s);
+      }).join(" ");
+
+      var promptsHtml = word.prompts.map(function(p, i){
+        return (
+          '<div class="field" id="f-log-'+i+'"><label for="log-'+i+'">'+(i+1)+'. '+escapeHtml(p)+'</label>'+
+            '<textarea id="log-'+i+'" placeholder="Write your sentence here...">'+escapeHtml(state.answers[i])+'</textarea>'+
+            '<div class="error-msg">Write at least one full sentence (10+ characters) using ‘'+escapeHtml(word.word)+'’.</div></div>'
+        );
+      }).join("");
+
+      app.innerHTML =
+        crumbs()+
+        '<div class="hero"><h1>Word to Sentence</h1><p>Read the passage below. The marked sentence shows how <b>'+escapeHtml(word.word)+'</b> is used — then write your own.</p></div>'+
+        '<div class="pill" style="margin-bottom:18px;">'+escapeHtml(word.word)+' <span class="muted">&middot; '+escapeHtml(word.pos)+'</span></div>'+
+        '<div class="passage">'+sentencesHtml+'</div>'+
+        '<h2 style="margin:26px 0 14px; font-size:1.2rem;">Your log</h2>'+
+        promptsHtml+
+        (CONFIG_IS_PLACEHOLDER ? '<div class="banner bad" style="margin-bottom:14px;"><div><strong>Firebase chưa cấu hình</strong>Bài nộp sẽ không lưu được cho đến khi điền firebaseConfig thật.</div></div>' : '')+
+        '<button class="btn block" id="btn-submit">Submit log</button>';
+
+      document.getElementById("btn-submit").addEventListener("click", handleSubmit);
+    }
+
+    function handleSubmit(){
+      var ok = true;
+      word.prompts.forEach(function(p, i){
+        var el = document.getElementById("log-"+i);
+        var val = el.value;
+        state.answers[i] = val;
+        var fieldEl = document.getElementById("f-log-"+i);
+        if (val.trim().length < 10){ fieldEl.classList.add("has-error"); ok = false; }
+        else fieldEl.classList.remove("has-error");
+      });
+      if (!ok) return;
+
+      var btn = document.getElementById("btn-submit");
+      btn.disabled = true; btn.textContent = "Submitting…";
+
+      var payload = {
+        fullName: state.fullName.trim(),
+        email: state.email.trim(),
+        className: state.resolvedClass,
+        unitId: unit.id,
+        unitNumber: unit.number,
+        unitTheme: unit.theme,
+        wordSlug: word.slug,
+        word: word.word,
+        prompts: word.prompts,
+        answers: state.answers,
+        submittedAt: new Date().toISOString()
+      };
+
+      if (db){
+        db.collection("submissions").add(payload).then(function(){
+          state.step = "done";
+          state.savedRemotely = true;
+          paint();
+        }).catch(function(err){
+          state.step = "done";
+          state.savedRemotely = false;
+          state.saveError = (err && err.message) || "Could not reach the server.";
+          paint();
+        });
+      } else {
+        state.step = "done";
+        state.savedRemotely = false;
+        state.saveError = "Firebase chưa được cấu hình trên trang này.";
+        paint();
+      }
+    }
+
+    function paintDone(){
+      var summaryRows = word.prompts.map(function(p, i){
+        return '<div class="answer-item"><div class="q">'+escapeHtml(p)+'</div><div class="a">'+escapeHtml(state.answers[i])+'</div></div>';
+      }).join("");
+
+      var statusBanner;
+      if (state.savedRemotely){
+        statusBanner = '<div class="banner good"><div><strong>Log submitted</strong>Your teacher can review this in their dashboard.</div></div>';
+      } else {
+        statusBanner = '<div class="banner bad"><div><strong>Could not save automatically</strong>'+escapeHtml(state.saveError||"")+' Copy your log below and send it to your teacher directly.</div></div>';
+      }
+
+      app.innerHTML =
+        crumbs()+
+        '<div class="hero"><h1>'+escapeHtml(word.word)+' — done</h1></div>'+
+        statusBanner+
+        '<div class="card" style="margin-top:18px;">'+
+          '<div class="muted" style="font-size:0.85rem;">'+escapeHtml(state.fullName)+' &middot; '+escapeHtml(state.email)+' &middot; '+escapeHtml(state.resolvedClass)+'</div>'+
+          summaryRows+
+        '</div>'+
+        (state.savedRemotely ? '' : '<button class="btn secondary" id="btn-copy" style="margin-top:14px;">Copy my log</button>')+
+        '<div style="margin-top:22px; display:flex; gap:10px; flex-wrap:wrap;">'+
+          '<a class="btn secondary" href="#unit-'+unit.id+'">Back to Unit '+unit.number+'</a>'+
+          '<a class="btn ghost" href="#home">All units</a>'+
+        '</div>';
+
+      var copyBtn = document.getElementById("btn-copy");
+      if (copyBtn){
+        copyBtn.addEventListener("click", function(){
+          var lines = [
+            "Word: " + word.word + " (Unit " + unit.number + ": " + unit.theme + ")",
+            "Name: " + state.fullName,
+            "Email: " + state.email,
+            "Class: " + state.resolvedClass,
+            ""
+          ];
+          word.prompts.forEach(function(p, i){ lines.push((i+1)+". "+p); lines.push("   "+state.answers[i]); });
+          var text = lines.join("\n");
+          navigator.clipboard.writeText(text).then(function(){
+            copyBtn.textContent = "Copied!";
+            setTimeout(function(){ copyBtn.textContent = "Copy my log"; }, 1800);
+          }).catch(function(){
+            copyBtn.textContent = "Couldn’t copy";
+          });
+        });
+      }
+    }
+
+    paint();
+  }
+
+  // ---- teacher dashboard ----
+  function renderTeacher(){
+    if (CONFIG_IS_PLACEHOLDER){
+      app.innerHTML =
+        '<div class="hero"><h1>Teacher dashboard</h1></div>'+
+        '<div class="banner bad"><div><strong>Firebase chưa được cấu hình</strong>Điền firebaseConfig thật trong public/index.html để đăng nhập và xem bài nộp.</div></div>';
+      return;
+    }
+
+    app.innerHTML =
+      '<div class="hero"><h1>Teacher dashboard</h1><p>Submitted Word to Sentence logs from your students.</p></div>'+
+      '<div id="teacher-body"><div class="banner neutral"><div><strong>Checking access&hellip;</strong></div></div></div>';
+
+    stopAuthListener();
+    authUnsub = auth.onAuthStateChanged(function(user){
+      if (user) renderDashboard(user);
+      else renderLogin();
+    });
+  }
+
+  function renderLogin(){
+    var body = document.getElementById("teacher-body");
+    if (!body) return;
+    body.innerHTML =
+      '<div class="card login-box">'+
+        '<div class="field" id="f-login-email"><label for="login-email">Email</label><input id="login-email" type="email" placeholder="teacher@example.com"></div>'+
+        '<div class="field" id="f-login-pass"><label for="login-pass">Password</label><input id="login-pass" type="password"></div>'+
+        '<div id="login-error" class="banner bad" style="display:none; margin-bottom:12px;"><div></div></div>'+
+        '<button class="btn block" id="btn-login">Sign in</button>'+
+        '<p class="muted" style="margin-top:10px; font-size:0.82rem;">Teacher accounts are created manually in the Firebase console (Authentication &rarr; Users).</p>'+
+      '</div>';
+
+    document.getElementById("btn-login").addEventListener("click", function(){
+      var email = document.getElementById("login-email").value.trim();
+      var pass = document.getElementById("login-pass").value;
+      var errBox = document.getElementById("login-error");
+      errBox.style.display = "none";
+      auth.signInWithEmailAndPassword(email, pass).catch(function(err){
+        errBox.style.display = "flex";
+        errBox.querySelector("div").textContent = err.message || "Could not sign in.";
+      });
+    });
+  }
+
+  function renderDashboard(user){
+    var body = document.getElementById("teacher-body");
+    if (!body) return;
+
+    body.innerHTML =
+      '<div class="toolbar">'+
+        '<span class="muted">Signed in as '+escapeHtml(user.email || "teacher")+'</span>'+
+        '<button class="btn ghost small" id="btn-signout">Sign out</button>'+
+      '</div>'+
+      '<div class="toolbar">'+
+        '<select id="filter-unit"><option value="">All units</option>'+
+          UNITS.map(function(u){ return '<option value="'+u.id+'">Unit '+u.number+': '+escapeHtml(u.theme)+'</option>'; }).join("")+
+        '</select>'+
+        '<span class="muted" id="result-count"></span>'+
+      '</div>'+
+      '<div id="teacher-list"><div class="banner neutral"><div><strong>Loading submissions&hellip;</strong></div></div></div>';
+
+    document.getElementById("btn-signout").addEventListener("click", function(){ auth.signOut(); });
+
+    var loadingTimer = setTimeout(function(){
+      var list = document.getElementById("teacher-list");
+      if (list) list.innerHTML = '<div class="banner neutral"><div><strong>Still loading&hellip;</strong>This is taking longer than usual.</div></div>';
+    }, 10000);
+
+    var allDocs = [];
+    stopTeacherListener();
+    teacherUnsub = db.collection("submissions").orderBy("submittedAt", "desc").limit(300).onSnapshot(
+      function(snap){
+        clearTimeout(loadingTimer);
+        allDocs = snap.docs.map(function(d){ return d.data(); });
+        renderList();
+      },
+      function(err){
+        clearTimeout(loadingTimer);
+        var list = document.getElementById("teacher-list");
+        if (list) list.innerHTML = '<div class="banner bad"><div><strong>Could not load submissions</strong>'+escapeHtml((err && err.message) || "Unknown error")+'</div></div>';
+      }
+    );
+
+    var filterEl = document.getElementById("filter-unit");
+    filterEl.addEventListener("change", renderList);
+
+    function renderList(){
+      var list = document.getElementById("teacher-list");
+      var countEl = document.getElementById("result-count");
+      if (!list) return;
+      var filterUnit = filterEl.value;
+      var rows = allDocs.filter(function(d){ return !filterUnit || d.unitId === filterUnit; });
+      if (countEl) countEl.textContent = rows.length + (rows.length===1 ? " submission" : " submissions");
+      if (!rows.length){
+        list.innerHTML = '<div class="banner neutral"><div><strong>No submissions yet</strong>Logs will appear here as students finish an exercise.</div></div>';
+        return;
+      }
+      var trs = rows.map(function(r, i){
+        return (
+          '<tr class="data-row" data-i="'+i+'" tabindex="0">'+
+            '<td>'+escapeHtml(r.fullName||"")+'</td>'+
+            '<td>'+escapeHtml(r.email||"")+'</td>'+
+            '<td>'+escapeHtml(r.className||"")+'</td>'+
+            '<td>U'+escapeHtml(r.unitNumber)+' &middot; '+escapeHtml(r.word||"")+'</td>'+
+            '<td>'+escapeHtml(formatDateTime(r.submittedAt))+'</td>'+
+          '</tr>'
+        );
+      }).join("");
+      list.innerHTML =
+        '<div class="table-wrap"><table class="log-table">'+
+          '<thead><tr><th>Name</th><th>Email</th><th>Class</th><th>Word</th><th>Submitted</th></tr></thead>'+
+          '<tbody>'+trs+'</tbody>'+
+        '</table></div>';
+
+      list.querySelectorAll(".data-row").forEach(function(tr){
+        tr.addEventListener("click", function(){ toggleExpand(tr, rows[Number(tr.getAttribute("data-i"))]); });
+        tr.addEventListener("keydown", function(e){
+          if (e.key==="Enter" || e.key===" "){ e.preventDefault(); toggleExpand(tr, rows[Number(tr.getAttribute("data-i"))]); }
+        });
+      });
+    }
+
+    function toggleExpand(tr, data){
+      var next = tr.nextElementSibling;
+      if (next && next.classList.contains("expand-row")){ next.remove(); return; }
+      var listEl = document.getElementById("teacher-list");
+      if (listEl) listEl.querySelectorAll(".expand-row").forEach(function(r){ r.remove(); });
+      var answersHtml = (data.prompts||[]).map(function(p, i){
+        return '<div class="answer-item"><div class="q">'+escapeHtml(p)+'</div><div class="a">'+escapeHtml((data.answers||[])[i]||"")+'</div></div>';
+      }).join("");
+      var tr2 = document.createElement("tr");
+      tr2.className = "expand-row";
+      tr2.innerHTML = '<td colspan="5">'+answersHtml+'</td>';
+      tr.parentNode.insertBefore(tr2, tr.nextSibling);
+    }
+  }
+})();
+</script>
+</body>
+</html>
