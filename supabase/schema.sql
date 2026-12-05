@@ -210,5 +210,46 @@ $$;
 revoke all on function public.submit_reading_attempt(uuid, text, text, text, text, integer[]) from public, anon, authenticated;
 grant execute on function public.submit_reading_attempt(uuid, text, text, text, text, integer[]) to anon, authenticated;
 
+-- Listening submissions table
+create table if not exists public.listening_submissions (
+  id uuid primary key default gen_random_uuid(),
+  full_name text not null check (char_length(full_name) between 1 and 200),
+  email text not null check (char_length(email) between 1 and 200),
+  class_name text not null check (char_length(class_name) between 1 and 200),
+  exercise_type text not null,
+  exercise_slug text not null,
+  word text not null,
+  answer text not null check (char_length(btrim(answer)) between 1 and 500),
+  submitted_at timestamptz not null default statement_timestamp(),
+  created_at timestamptz not null default statement_timestamp()
+);
+
+create index if not exists listening_submissions_submitted_at_idx on public.listening_submissions (submitted_at desc, id desc);
+create index if not exists listening_submissions_exercise_slug_idx on public.listening_submissions (exercise_slug, submitted_at desc);
+
+alter table public.listening_submissions enable row level security;
+revoke all on public.listening_submissions from public, anon, authenticated;
+grant insert (id, full_name, email, class_name, exercise_type, exercise_slug, word, answer, submitted_at) on public.listening_submissions to anon, authenticated;
+grant select on public.listening_submissions to authenticated;
+
+drop policy if exists "anyone can insert listening" on public.listening_submissions;
+create policy "anyone can insert listening"
+  on public.listening_submissions for insert
+  to anon, authenticated
+  with check (
+    char_length(btrim(full_name)) between 1 and 200
+    and char_length(email) between 3 and 200
+    and email ~ '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$'
+    and char_length(btrim(class_name)) between 1 and 200
+    and char_length(btrim(answer)) between 1 and 500
+  );
+
+drop policy if exists "approved teachers can read listening" on public.listening_submissions;
+create policy "approved teachers can read listening"
+  on public.listening_submissions for select to authenticated
+  using (exists (
+    select 1 from public.teacher_accounts where user_id = (select auth.uid())
+  ));
+
 notify pgrst, 'reload schema';
 commit;

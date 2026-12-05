@@ -222,6 +222,28 @@ export const CLASS_OPTIONS = [
   "Business English Club"
 ];
 
+/** @typedef {{slug: string, word: string, type: string, audioUrl: string, question?: string, options?: string[], expectedText?: string, writingPrompt?: string}} ListeningExercise */
+
+export const LISTENING_EXERCISES = [
+  {
+    slug: "profit-mc", word: "profit", type: "multiple-choice",
+    audioUrl: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3",
+    question: "Which word did you hear?",
+    options: ["profit", "prophet", "profiles", "proactive"]
+  },
+  {
+    slug: "merger-dict", word: "merger", type: "dictation",
+    audioUrl: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3",
+    prompt: "Listen and write what you hear:",
+    expectedText: "The merger created the largest network"
+  },
+  {
+    slug: "revenue-write", word: "revenue", type: "writing",
+    audioUrl: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3",
+    prompt: "Listen to the word. Then write a sentence using it in business context."
+  }
+];
+
 export function findUnit(unitId){
   for (var i=0;i<UNITS.length;i++){ if (UNITS[i].id===unitId) return UNITS[i]; }
   return null;

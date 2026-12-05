@@ -1,8 +1,9 @@
-import { findUnit, findWord } from "./exercises.js";
+import { findUnit, findWord, LISTENING_EXERCISES } from "./exercises.js";
 import { renderHome, renderUnit, renderNotFound } from "./catalog.js";
 import { mountStudent } from "./student.js";
 import { mountTeacher } from "./teacher.js";
 import { mountReading } from "./reading.js";
+import { mountListening } from "./listening.js";
 import { READING_LESSON } from "./reading-lesson.js";
 
 const app = document.getElementById("app");
@@ -34,6 +35,13 @@ function route() {
     else renderNotFound(app);
   } else if (hash === "reading-" + READING_LESSON.id) {
     mountReading(app, READING_LESSON, isCurrentView);
+  } else if (hash.startsWith("listening-")) {
+    const slug = hash.slice(10);
+    if (LISTENING_EXERCISES.some(e => e.slug === slug)) {
+      mountListening(app, slug, isCurrentView);
+    } else {
+      renderNotFound(app);
+    }
   } else if (hash === "teacher") {
     disposeView = mountTeacher(app, isCurrentView);
   } else {
