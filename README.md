@@ -12,6 +12,9 @@ log; chỉ giáo viên cần đăng nhập để xem trang Teacher.
   làm bài và trang giáo viên. `docs/ui.js` có các hàm hiển thị dùng chung.
 - `docs/reading-lesson.js` có đoạn đọc và câu hỏi của bài Reading mẫu. Supabase
   giữ đáp án đúng trong `portal_private.reading_keys` và chấm khi học viên nộp bài.
+- `docs/listening.js` và `docs/audio/listening/` cung cấp ba bài nghe thử với
+  audio tiếng Anh tạo bằng giọng tổng hợp. Supabase lưu đáp án trong
+  `portal_private.listening_keys` để chấm bài trắc nghiệm và chính tả.
 - `supabase/schema.sql` — thiết lập bảng `submissions`, danh sách giáo viên và
   quyền truy cập trên Supabase. Có thể chạy lại khi nâng cấp project hiện có.
 
@@ -75,6 +78,10 @@ log; chỉ giáo viên cần đăng nhập để xem trang Teacher.
 - Khi cài mới, thêm đáp án trong Supabase SQL Editor vào
   `portal_private.reading_keys` với mã bài `screen-habits-v1`, tiêu đề bài và mảng
   `correct_answers` theo thứ tự câu hỏi. Dùng số 1–4 cho lựa chọn A–D.
+- Chọn **Listening** trong Teacher để xem câu trả lời và điểm bài nghe. Bài nghe
+  rồi viết câu được lưu để giáo viên đọc. Khi cài mới, tạo dữ liệu cho ba mã
+  Listening trong `portal_private.listening_keys` theo danh sách trong
+  `docs/exercises.js`, dùng đáp án của audio và để `correct_answer` trống với bài viết.
 - Câu đang viết được lưu trong tab hiện tại. Học viên có thể tải lại trang và
   tiếp tục, hoặc bấm **Try again** nếu lần nộp trước gặp lỗi.
 

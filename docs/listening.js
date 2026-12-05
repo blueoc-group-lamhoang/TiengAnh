@@ -18,7 +18,7 @@ export function mountListening(app, exerciseSlug, isCurrentView) {
     answer: "",
     errors: {},
     submissionId: null,
-    saveError: ""
+    result: null
   };
 
   const draft = readDraft();
@@ -75,7 +75,7 @@ export function mountListening(app, exerciseSlug, isCurrentView) {
   function paintRegister() {
     app.innerHTML =
       '<div class="crumbs"><a href="#home">Barron\'s</a><span>&rsaquo;</span><b>Listening Exercise</b></div>' +
-      '<div class="hero"><h1>Listening Practice</h1><p>Register to begin the listening exercise.</p></div>' +
+      '<div class="hero"><h1>' + escapeHtml(exercise.title) + '</h1><p>Register to begin the listening exercise.</p></div>' +
       '<form id="registration" novalidate>' +
       '<div class="field" id="f-name"><label for="in-name">Full name</label>' +
       '<input id="in-name" type="text" maxlength="200" autocomplete="name" placeholder="Your full name" value="' + escapeHtml(state.fullName) + '">' +
@@ -142,43 +142,50 @@ export function mountListening(app, exerciseSlug, isCurrentView) {
     let contentHtml = '';
 
     if (isMultiChoice) {
-      contentHtml = '<div class="field"><label>Question: ' + escapeHtml(exercise.question) + '</label>' +
-        '<div style="display:flex; gap:10px; flex-direction:column; margin-top:10px;">' +
-        exercise.options.map((opt, i) => '<label style="display:flex; align-items:center; gap:8px;"><input type="radio" name="answer" value="' + escapeHtml(opt) + '" ' + (state.answer === opt ? 'checked' : '') + '> ' + escapeHtml(opt) + '</label>').join("") +
-        '</div><div class="error-msg" id="f-answer-error">Please select an answer.</div></div>';
+      contentHtml = '<fieldset class="field listening-options" id="f-answer"><legend>' + escapeHtml(exercise.prompt) + '</legend>' +
+        exercise.options.map(opt => '<label><input type="radio" name="answer" value="' + escapeHtml(opt) + '" ' + (state.answer === opt ? 'checked' : '') + '> ' + escapeHtml(opt) + '</label>').join("") +
+        '<div class="error-msg" role="alert">Please select an answer.</div></fieldset>';
     } else if (isDictation) {
       contentHtml = '<div class="field" id="f-answer"><label for="in-answer">' + escapeHtml(exercise.prompt) + '</label>' +
         '<textarea id="in-answer" maxlength="500" placeholder="Write exactly what you hear..." style="min-height:100px;">' + escapeHtml(state.answer) + '</textarea>' +
-        '<div class="error-msg">Please write what you hear.</div></div>';
+        '<div class="error-msg" role="alert">Please write what you hear.</div></div>';
     } else if (isWriting) {
       contentHtml = '<div class="field" id="f-answer"><label for="in-answer">' + escapeHtml(exercise.prompt) + '</label>' +
         '<textarea id="in-answer" maxlength="500" placeholder="Write your sentence here..." style="min-height:100px;">' + escapeHtml(state.answer) + '</textarea>' +
-        '<div class="error-msg">Please write a sentence.</div></div>';
+        '<div class="error-msg" role="alert">Please write a sentence.</div></div>';
     }
 
     app.innerHTML =
-      '<div class="crumbs"><a href="#home">Barron\'s</a><span>&rsaquo;</span><b>Listening: ' + escapeHtml(exercise.word) + '</b></div>' +
-      '<div class="hero"><h1>Listening Exercise</h1><p>Listen to the audio, then answer the question below.</p></div>' +
-      '<div class="card" style="margin-bottom:20px;"><audio controls style="width:100%;"><source src="' + escapeHtml(exercise.audioUrl) + '" type="audio/mpeg">Your browser does not support the audio element.</audio></div>' +
+      '<div class="crumbs"><a href="#home">All exercises</a><span>&rsaquo;</span><b>Listening</b></div>' +
+      '<div class="hero"><h1>' + escapeHtml(exercise.title) + '</h1><p>Listen to the audio, then answer the question below.</p></div>' +
+      '<div class="card listening-audio"><audio id="listening-audio" controls preload="metadata" aria-label="Listening audio" src="' + escapeHtml(exercise.audioUrl) + '">Your browser does not support the audio element.</audio>' +
+      '<p class="muted" id="listening-audio-error" role="alert" hidden>The audio could not load. Check your connection and reload to try again.</p></div>' +
       contentHtml +
-      (state.saveError ? '<div class="banner bad" style="margin-bottom:14px;"><div><strong>Could not submit</strong>' + escapeHtml(state.saveError) + '</div></div>' : '') +
-      '<button class="btn block" id="btn-submit">' + (state.saveError ? 'Try again' : 'Submit answer') + '</button>' +
+      '<div class="banner bad listening-submit-error" id="listening-submit-error" role="alert" hidden></div>' +
+      '<button type="button" class="btn block" id="btn-submit">Submit answer</button>' +
       '<p class="muted" id="draft-status" style="margin-top:14px; font-size:0.85rem;">' + draftStatus() + '</p>';
+
+    const audio = app.querySelector("#listening-audio");
+    const audioError = app.querySelector("#listening-audio-error");
+    function showAudioError() { audioError.hidden = false; }
+    audio.addEventListener("error", showAudioError);
+    if (audio.error) showAudioError();
+
+    function changeAnswer(value) {
+      state.answer = value;
+      state.submissionId = null;
+      app.querySelector("#f-answer").classList.remove("has-error");
+      app.querySelector("#listening-submit-error").hidden = true;
+      app.querySelector("#btn-submit").textContent = "Submit answer";
+      saveDraft();
+    }
 
     const answerInput = document.getElementById("in-answer");
     if (answerInput) {
-      answerInput.addEventListener("input", (e) => {
-        state.answer = e.target.value;
-        state.submissionId = null;
-        saveDraft();
-      });
+      answerInput.addEventListener("input", e => changeAnswer(e.target.value));
     } else if (isMultiChoice) {
-      document.querySelectorAll('input[name="answer"]').forEach(radio => {
-        radio.addEventListener("change", (e) => {
-          state.answer = e.target.value;
-          state.submissionId = null;
-          saveDraft();
-        });
+      app.querySelectorAll('input[name="answer"]').forEach(radio => {
+        radio.addEventListener("change", e => changeAnswer(e.target.value));
       });
     }
 
@@ -188,15 +195,22 @@ export function mountListening(app, exerciseSlug, isCurrentView) {
   async function handleSubmit() {
     const btn = document.getElementById("btn-submit");
     if (btn.disabled) return;
+    const answerGroup = app.querySelector("#f-answer");
+    const controls = answerGroup.querySelectorAll("input, textarea");
+    const errorBox = app.querySelector("#listening-submit-error");
+    errorBox.hidden = true;
 
-    if (!state.answer.trim()) {
-      app.querySelector("#f-answer-error, .error-msg").classList.add("has-error");
+    const answer = state.answer.trim();
+    if (!answer) {
+      answerGroup.classList.add("has-error");
+      controls[0].focus();
       return;
     }
+    answerGroup.classList.remove("has-error");
 
     if (!backend.client) {
-      state.saveError = backend.problem + " You can copy your answer before reloading.";
-      paint();
+      errorBox.textContent = backend.problem + " You can copy your answer before reloading.";
+      errorBox.hidden = false;
       return;
     }
 
@@ -204,40 +218,50 @@ export function mountListening(app, exerciseSlug, isCurrentView) {
     saveDraft();
     btn.disabled = true;
     btn.textContent = "Submitting…";
+    controls.forEach(control => { control.disabled = true; });
 
     const payload = {
-      id: state.submissionId,
-      full_name: state.fullName.trim(),
-      email: state.email.trim(),
-      class_name: state.resolvedClass,
-      exercise_type: exercise.type,
-      exercise_slug: exercise.slug,
-      word: exercise.word,
-      answer: state.answer.trim(),
-      submitted_at: new Date().toISOString()
+      p_id: state.submissionId,
+      p_full_name: state.fullName.trim(),
+      p_email: state.email.trim(),
+      p_class_name: state.resolvedClass,
+      p_exercise_slug: exercise.slug,
+      p_answer: answer
     };
 
     try {
-      const { error } = await withRequestDeadline(signal =>
-        backend.client.from("listening_submissions").insert(payload).abortSignal(signal));
-      if (error && error.code !== "23505") throw error;
+      const { data, error } = await withRequestDeadline(signal =>
+        backend.client.rpc("submit_listening_attempt", payload).abortSignal(signal));
+      if (error) throw error;
+      if (!data || (exercise.type === "writing" ? data.score !== null : ![0, 1].includes(data.score))) {
+        throw new Error("Invalid Listening result");
+      }
+      state.answer = payload.p_answer;
+      state.result = data;
       state.step = "done";
-      clearSubmittedDraft(payload.id);
+      clearSubmittedDraft(payload.p_id);
+      paint();
     } catch (error) {
-      state.saveError = requestTimedOut(error) ?
+      if (!isCurrentView()) return;
+      errorBox.textContent = requestTimedOut(error) ?
         "The server took too long. Try again." :
         "Check your connection and try again.";
+      errorBox.hidden = false;
+      btn.textContent = "Try again";
+      btn.disabled = false;
+      controls.forEach(control => { control.disabled = false; });
     }
-    paint();
   }
 
   function paintDone() {
     app.innerHTML =
-      '<div class="crumbs"><a href="#home">Barron\'s</a><span>&rsaquo;</span><b>Listening: ' + escapeHtml(exercise.word) + '</b></div>' +
-      '<div class="hero"><h1>' + escapeHtml(exercise.word) + ' — submitted</h1></div>' +
-      '<div class="banner good"><div><strong>Answer submitted</strong>Your teacher can review this in their dashboard.</div></div>' +
+      '<div class="crumbs"><a href="#home">All exercises</a><span>&rsaquo;</span><b>Listening</b></div>' +
+      '<div class="hero"><h1>' + escapeHtml(exercise.title) + '</h1></div>' +
+      '<div class="banner good" role="status"><div><strong>Answer submitted</strong>' +
+        (state.result.score === null ? 'Sent to your teacher for review.' : 'Score: ' + state.result.score + '/1') + '</div></div>' +
       '<div class="card" style="margin-top:18px;"><div class="muted" style="font-size:0.85rem;">' + escapeHtml(state.fullName) + ' &middot; ' + escapeHtml(state.email) + ' &middot; ' + escapeHtml(state.resolvedClass) + '</div>' +
-      '<div style="margin-top:12px;"><strong>Your answer:</strong></div><div style="margin-top:8px; padding:10px; background:var(--surface-sunken); border-radius:8px;">' + escapeHtml(state.answer) + '</div></div>' +
+      '<div style="margin-top:12px;"><strong>Your answer:</strong></div><div style="margin-top:8px; padding:10px; background:var(--surface-sunken); border-radius:8px;">' + escapeHtml(state.answer) + '</div>' +
+      (state.result.correct_answer ? '<p><strong>Correct answer:</strong> ' + escapeHtml(state.result.correct_answer) + '</p>' : '') + '</div>' +
       '<div style="margin-top:22px; display:flex; gap:10px; flex-wrap:wrap;"><a class="btn secondary" href="#home">All exercises</a></div>';
   }
 

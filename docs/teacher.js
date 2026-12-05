@@ -138,7 +138,8 @@ function renderDashboard(body, user){
     '</div>'+
     '<div class="toolbar">'+
       '<select id="filter-exercise" aria-label="Exercise"><option value="">Word to Sentence</option>'+
-        '<option value="'+READING_LESSON.id+'">Reading · '+escapeHtml(READING_LESSON.title)+'</option></select>'+
+        '<option value="'+READING_LESSON.id+'">Reading · '+escapeHtml(READING_LESSON.title)+'</option>'+
+        '<option value="listening">Listening</option></select>'+
       '<select id="filter-unit" aria-label="Filter by unit"><option value="">All units</option>'+
         UNITS.map(function(u){ return '<option value="'+u.id+'">Unit '+u.number+': '+escapeHtml(u.theme)+'</option>'; }).join("")+
       '</select>'+
@@ -186,8 +187,10 @@ function renderDashboard(body, user){
 
     const from = fromDate.valueAsNumber;
     const through = toDate.valueAsNumber;
-    const reading = exerciseFilter.value === READING_LESSON.id;
-    filterEl.hidden = reading;
+    const mode = exerciseFilter.value;
+    const reading = mode === READING_LESSON.id;
+    const listening = mode === "listening";
+    filterEl.hidden = reading || listening;
     if (fromDate.validity.badInput || toDate.validity.badInput || from > through) {
       const message = from > through ? "Từ ngày phải trước hoặc bằng Đến ngày." : "Vui lòng nhập ngày hợp lệ.";
       list.innerHTML = '<div class="banner bad" role="alert">'+message+'</div>';
@@ -204,10 +207,15 @@ function renderDashboard(body, user){
     }
 
     try {
-      let query = reading ?
-        sb.from("reading_submissions").select("full_name,email,class_name,lesson_title,submitted_at,answers,score,total").eq("lesson_id", READING_LESSON.id) :
-        sb.from("submissions").select("full_name,email,class_name,unit_number,word,submitted_at,prompts,answers");
-      if (!reading && filterEl.value) query = query.eq("unit_id", filterEl.value);
+      let query;
+      if (reading) {
+        query = sb.from("reading_submissions").select("full_name,email,class_name,lesson_title,submitted_at,answers,score,total").eq("lesson_id", READING_LESSON.id);
+      } else if (listening) {
+        query = sb.from("listening_submissions").select("full_name,email,class_name,word,exercise_type,answer,score,submitted_at");
+      } else {
+        query = sb.from("submissions").select("full_name,email,class_name,unit_number,word,submitted_at,prompts,answers");
+        if (filterEl.value) query = query.eq("unit_id", filterEl.value);
+      }
       if (classFilter.value.trim()) query = query.eq("class_name", classFilter.value.trim());
       // Date inputs give UTC midnight for the selected calendar day. Shift the bounds to Vietnam time.
       if (!Number.isNaN(from)) query = query.gte("submitted_at", new Date(from - vietnamOffsetMs).toISOString());
@@ -224,7 +232,7 @@ function renderDashboard(body, user){
       prev.disabled = page === 0;
       rows = rows.slice(0, pageSize);
       if (rows.length) countEl.textContent = "Showing " + (start + 1) + "–" + (start + rows.length);
-      renderList(rows, reading);
+      renderList(rows, mode);
     } catch (error) {
       if (!isCurrentRequest()) return;
       prev.disabled = page === 0;
@@ -233,44 +241,57 @@ function renderDashboard(body, user){
     }
   }
 
-  function renderList(rows, reading){
+  function renderList(rows, mode){
+    const reading = mode === READING_LESSON.id;
+    const listening = mode === "listening";
+    const scored = reading || listening;
     if (!rows.length){
       list.innerHTML = '<div class="banner neutral"><strong>No submissions on this page</strong></div>';
       return;
     }
     var trs = rows.map(function(r, i){
+      let exerciseLabel = 'U'+escapeHtml(r.unit_number)+' &middot; '+escapeHtml(r.word||"");
+      let score = "";
+      if (reading) {
+        exerciseLabel = escapeHtml(r.lesson_title);
+        score = escapeHtml(r.score)+'/'+escapeHtml(r.total);
+      } else if (listening) {
+        exerciseLabel = escapeHtml(r.word);
+        score = r.score === null ? (r.exercise_type === "writing" ? "Teacher review" : "—") : escapeHtml(r.score)+'/1';
+      }
       return (
         '<tr class="data-row" data-i="'+i+'" tabindex="0">'+
           '<td>'+escapeHtml(r.full_name||"")+'</td>'+
           '<td>'+escapeHtml(r.email||"")+'</td>'+
           '<td>'+escapeHtml(r.class_name||"")+'</td>'+
-          (reading ? '<td>'+escapeHtml(r.lesson_title)+'</td><td>'+escapeHtml(r.score)+'/'+escapeHtml(r.total)+'</td>' :
-            '<td>U'+escapeHtml(r.unit_number)+' &middot; '+escapeHtml(r.word||"")+'</td>')+
+          '<td>'+exerciseLabel+'</td>'+(scored ? '<td>'+score+'</td>' : '')+
           '<td>'+escapeHtml(formatDateTime(r.submitted_at))+'</td>'+
         '</tr>'
       );
     }).join("");
     list.innerHTML =
       '<div class="table-wrap"><table class="log-table">'+
-        '<thead><tr><th>Name</th><th>Email</th><th>Class</th>'+(reading ? '<th>Reading</th><th>Score</th>' : '<th>Word</th>')+'<th>Submitted</th></tr></thead>'+
+        '<thead><tr><th>Name</th><th>Email</th><th>Class</th>'+(scored ? '<th>Exercise</th><th>Score</th>' : '<th>Word</th>')+'<th>Submitted</th></tr></thead>'+
         '<tbody>'+trs+'</tbody>'+
       '</table></div>';
 
     list.querySelectorAll(".data-row").forEach(function(tr){
-      tr.addEventListener("click", function(){ toggleExpand(tr, rows[Number(tr.getAttribute("data-i"))], reading); });
+      tr.addEventListener("click", function(){ toggleExpand(tr, rows[Number(tr.getAttribute("data-i"))], mode); });
       tr.addEventListener("keydown", function(e){
-        if (e.key==="Enter" || e.key===" "){ e.preventDefault(); toggleExpand(tr, rows[Number(tr.getAttribute("data-i"))], reading); }
+        if (e.key==="Enter" || e.key===" "){ e.preventDefault(); toggleExpand(tr, rows[Number(tr.getAttribute("data-i"))], mode); }
       });
     });
   }
 
-  function toggleExpand(tr, data, reading){
+  function toggleExpand(tr, data, mode){
+    const reading = mode === READING_LESSON.id;
+    const listening = mode === "listening";
     var next = tr.nextElementSibling;
     if (next && next.classList.contains("expand-row")){ next.remove(); return; }
     list.querySelectorAll(".expand-row").forEach(function(r){ r.remove(); });
-    const prompts = reading ? READING_LESSON.questions.map(question => question.prompt) :
+    const prompts = listening ? ["Listening response"] : reading ? READING_LESSON.questions.map(question => question.prompt) :
       (Array.isArray(data.prompts) ? data.prompts : []);
-    let answers = Array.isArray(data.answers) ? data.answers : [];
+    let answers = listening ? [data.answer] : (Array.isArray(data.answers) ? data.answers : []);
     if (reading) answers = READING_LESSON.questions.map((question, i) =>
       question.options[answers[i] - 1] ?? "Skipped");
     var answersHtml = prompts.map(function(p, i){
@@ -278,7 +299,7 @@ function renderDashboard(body, user){
     }).join("");
     var tr2 = document.createElement("tr");
     tr2.className = "expand-row";
-    tr2.innerHTML = '<td colspan="'+(reading ? 6 : 5)+'">'+answersHtml+'</td>';
+    tr2.innerHTML = '<td colspan="'+(reading || listening ? 6 : 5)+'">'+answersHtml+'</td>';
     tr.parentNode.insertBefore(tr2, tr.nextSibling);
   }
 }

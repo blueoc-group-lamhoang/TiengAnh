@@ -222,25 +222,25 @@ export const CLASS_OPTIONS = [
   "Business English Club"
 ];
 
-/** @typedef {{slug: string, word: string, type: string, audioUrl: string, question?: string, options?: string[], expectedText?: string, writingPrompt?: string}} ListeningExercise */
+/** @typedef {{slug: string, title: string, type: string, audioUrl: string, prompt: string, options?: string[]}} ListeningExercise */
 
+/** @type {ListeningExercise[]} */
 export const LISTENING_EXERCISES = [
   {
-    slug: "profit-mc", word: "profit", type: "multiple-choice",
-    audioUrl: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3",
-    question: "Which word did you hear?",
-    options: ["profit", "prophet", "profiles", "proactive"]
+    slug: "business-01-choice", title: "Business vocabulary: listen and choose", type: "multiple-choice",
+    audioUrl: "./audio/listening/business-01.wav",
+    prompt: "Which word completes the sentence you heard? The company made a ___ last year.",
+    options: ["profit", "profile", "product", "payment"]
   },
   {
-    slug: "merger-dict", word: "merger", type: "dictation",
-    audioUrl: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3",
-    prompt: "Listen and write what you hear:",
-    expectedText: "The merger created the largest network"
+    slug: "business-02-dictation", title: "Business vocabulary: dictation", type: "dictation",
+    audioUrl: "./audio/listening/business-02.wav",
+    prompt: "Write the sentence you hear. Capitalisation and punctuation do not affect your score."
   },
   {
-    slug: "revenue-write", word: "revenue", type: "writing",
-    audioUrl: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3",
-    prompt: "Listen to the word. Then write a sentence using it in business context."
+    slug: "business-03-writing", title: "Business vocabulary: listen and write", type: "writing",
+    audioUrl: "./audio/listening/business-03.wav",
+    prompt: "Listen to the word. Then write a sentence using it in a business context."
   }
 ];
 
