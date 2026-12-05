@@ -118,6 +118,8 @@ table.log-table th{ color:var(--ink-soft); font-size:0.78rem; text-transform:upp
 .login-box{ max-width:360px; }
 .listening-audio{ margin-bottom:20px; }
 .listening-audio audio{ width:100%; }
+.listening-video{ display:block; width:100%; min-height:200px; aspect-ratio:16/9; border:0; border-radius:8px; }
+.listening-video-link{ align-self:flex-start; font-size:0.9rem; }
 .listening-submit-error{ margin-bottom:14px; }
 .listening-submit-error[hidden]{ display:none; }
 .listening-options{ min-width:0; padding:12px; border:1px solid var(--border); border-radius:10px; }

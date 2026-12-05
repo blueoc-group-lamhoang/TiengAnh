@@ -222,7 +222,7 @@ export const CLASS_OPTIONS = [
   "Business English Club"
 ];
 
-/** @typedef {{slug: string, title: string, type: string, audioUrl: string, prompt: string, options?: string[]}} ListeningExercise */
+/** @typedef {{slug: string, title: string, type: string, audioUrl: string, prompt: string, options?: string[]}} ListeningExercise An exercise whose audioUrl points to an audio file or a single YouTube video. */
 
 /** @type {ListeningExercise[]} */
 export const LISTENING_EXERCISES = [

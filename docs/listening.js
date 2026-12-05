@@ -2,6 +2,46 @@ import { LISTENING_EXERCISES, CLASS_OPTIONS } from "./exercises.js";
 import { backend, requestTimedOut, withRequestDeadline } from "./backend.js";
 import { escapeHtml } from "./ui.js";
 
+const YOUTUBE_HOSTS = new Set([
+  "youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be",
+  "youtube-nocookie.com", "www.youtube-nocookie.com"
+]);
+
+/** Renders a direct audio file or a YouTube video from the exercise configuration. */
+function renderListeningMedia(audioUrl) {
+  let url;
+  if (typeof audioUrl === "string" && audioUrl.trim()) {
+    try { url = new URL(audioUrl, document.baseURI); } catch { /* Invalid URL */ }
+  }
+
+  if (!url || url.username || url.password ||
+      (url.protocol !== "https:" && !(url.protocol === "http:" && url.origin === location.origin))) {
+    return '<p class="muted" role="alert">No valid audio source is configured for this exercise.</p>';
+  }
+
+  if (YOUTUBE_HOSTS.has(url.hostname)) {
+    let videoId;
+    if (url.hostname === "youtu.be") {
+      videoId = url.pathname.match(/^\/([\w-]{11})\/?$/)?.[1];
+    } else if (url.pathname === "/watch") {
+      videoId = url.searchParams.get("v");
+    } else {
+      videoId = url.pathname.match(/^\/(?:embed|shorts|live)\/([\w-]{11})\/?$/)?.[1];
+    }
+    if (!videoId || !/^[\w-]{11}$/.test(videoId) || url.port) {
+      return '<p class="muted" role="alert">This exercise needs a link to a single YouTube video.</p>';
+    }
+
+    return '<iframe class="listening-video" title="Listening video on YouTube" ' +
+      'src="https://www.youtube-nocookie.com/embed/' + videoId + '" ' +
+      'referrerpolicy="strict-origin-when-cross-origin" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>' +
+      '<a class="listening-video-link" href="https://www.youtube.com/watch?v=' + videoId + '" target="_blank" rel="noopener noreferrer">Open on YouTube (new tab)</a>';
+  }
+
+  return '<audio id="listening-audio" controls preload="metadata" aria-label="Listening audio" src="' + escapeHtml(url.href) + '">Your browser does not support the audio element.</audio>' +
+    '<p class="muted" id="listening-audio-error" role="alert" hidden>The audio could not load. Check your connection and reload to try again.</p>';
+}
+
 export function mountListening(app, exerciseSlug, isCurrentView) {
   const exercise = LISTENING_EXERCISES.find(e => e.slug === exerciseSlug);
   if (!exercise) return;
@@ -158,18 +198,18 @@ export function mountListening(app, exerciseSlug, isCurrentView) {
     app.innerHTML =
       '<div class="crumbs"><a href="#home">All exercises</a><span>&rsaquo;</span><b>Listening</b></div>' +
       '<div class="hero"><h1>' + escapeHtml(exercise.title) + '</h1><p>Listen to the audio, then answer the question below.</p></div>' +
-      '<div class="card listening-audio"><audio id="listening-audio" controls preload="metadata" aria-label="Listening audio" src="' + escapeHtml(exercise.audioUrl) + '">Your browser does not support the audio element.</audio>' +
-      '<p class="muted" id="listening-audio-error" role="alert" hidden>The audio could not load. Check your connection and reload to try again.</p></div>' +
+      '<div class="card listening-audio">' + renderListeningMedia(exercise.audioUrl) + '</div>' +
       contentHtml +
       '<div class="banner bad listening-submit-error" id="listening-submit-error" role="alert" hidden></div>' +
       '<button type="button" class="btn block" id="btn-submit">Submit answer</button>' +
       '<p class="muted" id="draft-status" style="margin-top:14px; font-size:0.85rem;">' + draftStatus() + '</p>';
 
     const audio = app.querySelector("#listening-audio");
-    const audioError = app.querySelector("#listening-audio-error");
-    function showAudioError() { audioError.hidden = false; }
-    audio.addEventListener("error", showAudioError);
-    if (audio.error) showAudioError();
+    if (audio) {
+      const audioError = app.querySelector("#listening-audio-error");
+      audio.addEventListener("error", () => { audioError.hidden = false; });
+      if (audio.error) audioError.hidden = false;
+    }
 
     function changeAnswer(value) {
       state.answer = value;

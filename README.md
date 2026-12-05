@@ -108,6 +108,23 @@ git commit -m "Update content"
 git push
 ```
 
+### Nguồn âm thanh cho bài Listening
+
+Mở `docs/exercises.js` và đặt `audioUrl` của bài trong `LISTENING_EXERCISES`.
+
+- **File MP3**: đặt file trong `docs/audio/listening/` và dùng đường dẫn như
+  `audioUrl: "./audio/listening/lesson-04.mp3"`. Bạn cũng có thể dùng URL HTTPS
+  trỏ thẳng đến file MP3 mà học sinh mở được.
+- **YouTube**: dán link video, chẳng hạn `https://www.youtube.com/watch?v=VIDEO_ID`
+  hoặc `https://youtu.be/VIDEO_ID`, với `VIDEO_ID` là mã video thực tế. Chọn video
+  cho phép nhúng để học sinh xem ngay trong bài. Học sinh cũng có thể mở link
+  **Open on YouTube** trong tab riêng.
+
+Khi tạo bài mới, dùng `slug` riêng và thêm đáp án tương ứng vào
+`portal_private.listening_keys` như ở phần dùng thử. Sau đó triển khai lại web
+để học sinh truy cập bài qua `/#listening-<slug>` trên Firebase hoặc
+`/TiengAnh/#listening-<slug>` trên GitHub Pages.
+
 ## Ghi chú
 
 - Bảng `submissions` có các cột: `full_name, email, class_name, unit_id, unit_number,
