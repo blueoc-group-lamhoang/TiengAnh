@@ -7,31 +7,36 @@ const YOUTUBE_HOSTS = new Set([
   "youtube-nocookie.com", "www.youtube-nocookie.com"
 ]);
 
-/** Renders a direct audio file or a YouTube video from the exercise configuration. */
-function renderListeningMedia(audioUrl) {
+/** Resolves a direct audio file or a single YouTube video. Preview can also play a chosen file. */
+export function resolveListeningMedia(audioUrl, preview = false) {
   let url;
   if (typeof audioUrl === "string" && audioUrl.trim()) {
     try { url = new URL(audioUrl, document.baseURI); } catch { /* Invalid URL */ }
   }
 
   if (!url || url.username || url.password ||
-      (url.protocol !== "https:" && !(url.protocol === "http:" && url.origin === location.origin))) {
-    return '<p class="muted" role="alert">No valid audio source is configured for this exercise.</p>';
+      (url.protocol !== "https:" && !(url.origin === location.origin &&
+        (url.protocol === "http:" || (preview && url.protocol === "blob:"))))) {
+    return { error: "No valid audio source is configured for this exercise." };
   }
+  if (!YOUTUBE_HOSTS.has(url.hostname)) return { url };
 
-  if (YOUTUBE_HOSTS.has(url.hostname)) {
-    let videoId;
-    if (url.hostname === "youtu.be") {
-      videoId = url.pathname.match(/^\/([\w-]{11})\/?$/)?.[1];
-    } else if (url.pathname === "/watch") {
-      videoId = url.searchParams.get("v");
-    } else {
-      videoId = url.pathname.match(/^\/(?:embed|shorts|live)\/([\w-]{11})\/?$/)?.[1];
-    }
-    if (!videoId || !/^[\w-]{11}$/.test(videoId) || url.port) {
-      return '<p class="muted" role="alert">This exercise needs a link to a single YouTube video.</p>';
-    }
+  let videoId;
+  if (url.hostname === "youtu.be") {
+    videoId = url.pathname.match(/^\/([\w-]{11})\/?$/)?.[1];
+  } else if (url.pathname === "/watch") {
+    videoId = url.searchParams.get("v");
+  } else {
+    videoId = url.pathname.match(/^\/(?:embed|shorts|live)\/([\w-]{11})\/?$/)?.[1];
+  }
+  return videoId && /^[\w-]{11}$/.test(videoId) && !url.port ? { url, videoId } :
+    { error: "This exercise needs a link to a single YouTube video." };
+}
 
+function renderListeningMedia(audioUrl, preview) {
+  const { url, videoId, error } = resolveListeningMedia(audioUrl, preview);
+  if (error) return '<p class="muted" role="alert">' + escapeHtml(error) + '</p>';
+  if (videoId) {
     return '<iframe class="listening-video" title="Listening video on YouTube" ' +
       'src="https://www.youtube-nocookie.com/embed/' + videoId + '" ' +
       'referrerpolicy="strict-origin-when-cross-origin" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>' +
@@ -44,13 +49,18 @@ function renderListeningMedia(audioUrl) {
 
 export function mountListening(app, exerciseSlug, isCurrentView) {
   const exercise = LISTENING_EXERCISES.find(e => e.slug === exerciseSlug);
-  if (!exercise) return;
+  if (exercise) mountResponseExercise(app, exercise, isCurrentView);
+}
 
-  const draftKey = "uni-ielts:listening-draft:v1:" + exerciseSlug;
+export function mountResponseExercise(app, exercise, isCurrentView, preview = false) {
+  const standaloneWriting = exercise.kind === "writing";
+  const section = standaloneWriting ? "Writing" : "Listening";
+  const draftKey = "uni-ielts:listening-draft:v1:" + exercise.slug +
+    (exercise.revision ? ":" + exercise.revision : "");
   let canSaveDraft = true;
 
   const state = {
-    step: "register",
+    step: preview ? "exercise" : "register",
     fullName: "",
     email: "",
     className: "",
@@ -61,7 +71,7 @@ export function mountListening(app, exerciseSlug, isCurrentView) {
     result: null
   };
 
-  const draft = readDraft();
+  const draft = preview ? null : readDraft();
   if (draft && typeof draft.fullName === "string" && typeof draft.answer === "string") {
     state.fullName = draft.fullName;
     state.email = draft.email;
@@ -79,6 +89,7 @@ export function mountListening(app, exerciseSlug, isCurrentView) {
   }
 
   function saveDraft() {
+    if (preview) return;
     try {
       sessionStorage.setItem(draftKey, JSON.stringify({
         fullName: state.fullName, email: state.email, className: state.className,
@@ -114,8 +125,8 @@ export function mountListening(app, exerciseSlug, isCurrentView) {
 
   function paintRegister() {
     app.innerHTML =
-      '<div class="crumbs"><a href="#home">Barron\'s</a><span>&rsaquo;</span><b>Listening Exercise</b></div>' +
-      '<div class="hero"><h1>' + escapeHtml(exercise.title) + '</h1><p>Register to begin the listening exercise.</p></div>' +
+      '<div class="crumbs"><a href="#home">All exercises</a><span>&rsaquo;</span><b>' + section + '</b></div>' +
+      '<div class="hero"><h1>' + escapeHtml(exercise.title) + '</h1><p>Enter your details to start.</p></div>' +
       '<form id="registration" novalidate>' +
       '<div class="field" id="f-name"><label for="in-name">Full name</label>' +
       '<input id="in-name" type="text" maxlength="200" autocomplete="name" placeholder="Your full name" value="' + escapeHtml(state.fullName) + '">' +
@@ -130,7 +141,7 @@ export function mountListening(app, exerciseSlug, isCurrentView) {
       '</select>' +
       (state.className === "__other__" ? '<input id="in-class-custom" type="text" maxlength="200" placeholder="Your class name" value="' + escapeHtml(state.customClass) + '" style="margin-top:8px;">' : '') +
       '<div class="error-msg">Please choose or enter your class.</div></div>' +
-      '<button type="submit" class="btn block">Start Listening</button></form>' +
+      '<button type="submit" class="btn block">Start ' + section + '</button></form>' +
       '<p class="muted" style="margin-top:14px; font-size:0.85rem;">Your response will be sent to your teacher when you finish.</p>';
 
     const nameInput = document.getElementById("in-name");
@@ -190,19 +201,20 @@ export function mountListening(app, exerciseSlug, isCurrentView) {
         '<textarea id="in-answer" maxlength="500" placeholder="Write exactly what you hear..." style="min-height:100px;">' + escapeHtml(state.answer) + '</textarea>' +
         '<div class="error-msg" role="alert">Please write what you hear.</div></div>';
     } else if (isWriting) {
-      contentHtml = '<div class="field" id="f-answer"><label for="in-answer">' + escapeHtml(exercise.prompt) + '</label>' +
-        '<textarea id="in-answer" maxlength="500" placeholder="Write your sentence here..." style="min-height:100px;">' + escapeHtml(state.answer) + '</textarea>' +
-        '<div class="error-msg" role="alert">Please write a sentence.</div></div>';
+      contentHtml = '<div class="field" id="f-answer"><label class="exercise-text" for="in-answer">' + escapeHtml(exercise.prompt) + '</label>' +
+        '<textarea id="in-answer" rows="' + (standaloneWriting ? '12' : '4') + '" maxlength="' + (standaloneWriting ? '5000' : '500') +
+        '" placeholder="Write your response here…">' + escapeHtml(state.answer) + '</textarea>' +
+        '<div class="error-msg" role="alert">Please write a response.</div></div>';
     }
 
     app.innerHTML =
-      '<div class="crumbs"><a href="#home">All exercises</a><span>&rsaquo;</span><b>Listening</b></div>' +
-      '<div class="hero"><h1>' + escapeHtml(exercise.title) + '</h1><p>Listen to the audio, then answer the question below.</p></div>' +
-      '<div class="card listening-audio">' + renderListeningMedia(exercise.audioUrl) + '</div>' +
-      contentHtml +
+      (preview ? "" : '<div class="crumbs"><a href="#home">All exercises</a><span>&rsaquo;</span><b>' + section + '</b></div>') +
+      '<div class="hero"><h1>' + escapeHtml(exercise.title) + '</h1></div>' +
+      (standaloneWriting ? "" : '<div class="card listening-audio">' + renderListeningMedia(exercise.audioUrl, preview) + '</div>') +
+      contentHtml + (preview ? "" :
       '<div class="banner bad listening-submit-error" id="listening-submit-error" role="alert" hidden></div>' +
       '<button type="button" class="btn block" id="btn-submit">Submit answer</button>' +
-      '<p class="muted" id="draft-status" style="margin-top:14px; font-size:0.85rem;">' + draftStatus() + '</p>';
+      '<p class="muted" id="draft-status" style="margin-top:14px; font-size:0.85rem;">' + draftStatus() + '</p>');
 
     const audio = app.querySelector("#listening-audio");
     if (audio) {
@@ -210,6 +222,7 @@ export function mountListening(app, exerciseSlug, isCurrentView) {
       audio.addEventListener("error", () => { audioError.hidden = false; });
       if (audio.error) audioError.hidden = false;
     }
+    if (preview) return;
 
     function changeAnswer(value) {
       state.answer = value;
@@ -270,8 +283,11 @@ export function mountListening(app, exerciseSlug, isCurrentView) {
     };
 
     try {
+      const { p_exercise_slug, p_answer, ...student } = payload;
       const { data, error } = await withRequestDeadline(signal =>
-        backend.client.rpc("submit_listening_attempt", payload).abortSignal(signal));
+        (exercise.revision ? backend.client.rpc("submit_exercise_attempt", {
+          ...student, p_slug: p_exercise_slug, p_revision: exercise.revision, p_answers: p_answer
+        }) : backend.client.rpc("submit_listening_attempt", payload)).abortSignal(signal));
       if (error) throw error;
       if (!data || (exercise.type === "writing" ? data.score !== null : ![0, 1].includes(data.score))) {
         throw new Error("Invalid Listening result");
@@ -283,7 +299,8 @@ export function mountListening(app, exerciseSlug, isCurrentView) {
       paint();
     } catch (error) {
       if (!isCurrentView()) return;
-      errorBox.textContent = requestTimedOut(error) ?
+      errorBox.textContent = error?.code === "P0002" ?
+        "This exercise has changed. Copy your response before reopening the exercise link." : requestTimedOut(error) ?
         "The server took too long. Try again." :
         "Check your connection and try again.";
       errorBox.hidden = false;
@@ -295,12 +312,12 @@ export function mountListening(app, exerciseSlug, isCurrentView) {
 
   function paintDone() {
     app.innerHTML =
-      '<div class="crumbs"><a href="#home">All exercises</a><span>&rsaquo;</span><b>Listening</b></div>' +
+      '<div class="crumbs"><a href="#home">All exercises</a><span>&rsaquo;</span><b>' + section + '</b></div>' +
       '<div class="hero"><h1>' + escapeHtml(exercise.title) + '</h1></div>' +
       '<div class="banner good" role="status"><div><strong>Answer submitted</strong>' +
         (state.result.score === null ? 'Sent to your teacher for review.' : 'Score: ' + state.result.score + '/1') + '</div></div>' +
       '<div class="card" style="margin-top:18px;"><div class="muted" style="font-size:0.85rem;">' + escapeHtml(state.fullName) + ' &middot; ' + escapeHtml(state.email) + ' &middot; ' + escapeHtml(state.resolvedClass) + '</div>' +
-      '<div style="margin-top:12px;"><strong>Your answer:</strong></div><div style="margin-top:8px; padding:10px; background:var(--surface-sunken); border-radius:8px;">' + escapeHtml(state.answer) + '</div>' +
+      '<div style="margin-top:12px;"><strong>Your answer:</strong></div><div class="exercise-text" style="margin-top:8px; padding:10px; background:var(--surface-sunken); border-radius:8px;">' + escapeHtml(state.answer) + '</div>' +
       (state.result.correct_answer ? '<p><strong>Correct answer:</strong> ' + escapeHtml(state.result.correct_answer) + '</p>' : '') + '</div>' +
       '<div style="margin-top:22px; display:flex; gap:10px; flex-wrap:wrap;"><a class="btn secondary" href="#home">All exercises</a></div>';
   }

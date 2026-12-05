@@ -109,6 +109,21 @@ table.log-table th{ color:var(--ink-soft); font-size:0.78rem; text-transform:upp
 .teacher-date{ display:flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:0.9rem; }
 .teacher-date input, .teacher-class input{ max-width:100%; min-width:0; font:inherit; }
 .teacher-class{ display:flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:0.9rem; }
+.exercise-actions{ display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.exercise-actions [aria-pressed="true"]{ background:var(--accent-soft); color:var(--accent); }
+.exercise-actions a{ font-size:0.85rem; }
+.exercise-notice[hidden], .exercise-fields[hidden]{ display:none; }
+.exercise-fields{ border:0; min-width:0; padding:0; margin:0; }
+.exercise-choice{ display:flex; align-items:center; gap:8px; margin-top:14px; }
+.exercise-question{ min-width:0; border:1px solid var(--border); border-radius:10px; padding:14px; margin-bottom:14px; }
+.exercise-question legend{ font-weight:700; padding:0 6px; }
+.exercise-options{ display:grid; grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr)); gap:0 12px; }
+.exercise-text, .answer-item .a{ white-space:pre-wrap; overflow-wrap:anywhere; }
+.exercise-preview{ width:min(calc(100% - 24px),1200px); max-height:calc(100dvh - 24px); margin:auto;
+  border:1px solid var(--border); border-radius:var(--radius); padding:16px; background:var(--bg); color:var(--ink); }
+.exercise-preview::backdrop{ background:#0008; }
+.exercise-preview-body{ margin-top:16px; }
+.exercise-preview-body .reading-pane{ height:min(48dvh,42rem); }
 .expand-row td{ background:var(--surface-sunken); }
 .answer-item{ margin-bottom:8px; }
 .answer-item .q{ font-weight:700; font-size:0.85rem; }

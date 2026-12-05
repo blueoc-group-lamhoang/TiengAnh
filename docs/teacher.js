@@ -2,6 +2,7 @@ import { UNITS } from "./exercises.js";
 import { READING_LESSON } from "./reading-lesson.js";
 import { backend, requestTimedOut, withRequestDeadline } from "./backend.js";
 import { escapeHtml, formatDateTime } from "./ui.js";
+import { mountExerciseAdmin } from "./exercise-admin.js";
 
 const sb = backend.client;
 const vietnamOffsetMs = 7 * 60 * 60 * 1000;
@@ -18,7 +19,7 @@ export function mountTeacher(app, isCurrentView){
   }
 
   app.innerHTML =
-    '<div class="hero"><h1>Teacher dashboard</h1><p>Review submitted vocabulary and Reading exercises.</p></div>'+
+    '<div class="hero"><h1>Teacher dashboard</h1><p>Manage exercises and review student submissions.</p></div>'+
     '<div id="teacher-body"><div class="banner neutral"><div><strong>Checking access&hellip;</strong></div></div></div>';
 
   const body = document.getElementById("teacher-body");
@@ -60,7 +61,7 @@ export function mountTeacher(app, isCurrentView){
           sb.from("teacher_accounts").select("user_id").eq("user_id", userId).maybeSingle().abortSignal(signal));
         if (!isCurrentUser()) return;
         if (error) throw error;
-        if (data) disposeDashboard = renderDashboard(body, user);
+        if (data) disposeDashboard = renderDashboard(body, user, isCurrentUser);
         else showAccessMessage(body, "This account has not been approved for the teacher dashboard.");
       } catch (error) {
         if (!isCurrentUser()) return;
@@ -129,34 +130,59 @@ function renderLogin(body){
   });
 }
 
-function renderDashboard(body, user){
+function renderDashboard(body, user, isCurrentUser){
   body.innerHTML =
     '<div class="toolbar">'+
       '<span class="muted">Signed in as '+escapeHtml(user.email || "teacher")+'</span>'+
-      '<button class="btn ghost small" id="btn-refresh">Refresh</button>'+
-      '<button class="btn ghost small" id="btn-signout">Sign out</button>'+
+      '<div class="exercise-actions">'+
+        '<button class="btn ghost small" id="btn-tab-submissions" aria-pressed="true">View Submissions</button>'+
+        '<button class="btn ghost small" id="btn-tab-admin" aria-pressed="false">Manage Exercises</button>'+
+        '<button class="btn ghost small" id="btn-signout">Sign out</button>'+
+      '</div>'+
     '</div>'+
-    '<div class="toolbar">'+
-      '<select id="filter-exercise" aria-label="Exercise"><option value="">Word to Sentence</option>'+
-        '<option value="'+READING_LESSON.id+'">Reading · '+escapeHtml(READING_LESSON.title)+'</option>'+
-        '<option value="listening">Listening</option></select>'+
-      '<select id="filter-unit" aria-label="Filter by unit"><option value="">All units</option>'+
-        UNITS.map(function(u){ return '<option value="'+u.id+'">Unit '+u.number+': '+escapeHtml(u.theme)+'</option>'; }).join("")+
-      '</select>'+
-      '<label class="teacher-class">Class <input type="search" id="filter-class" maxlength="200" placeholder="Exact class name"></label>'+
-      '<label class="teacher-date">Từ ngày <input type="date" id="filter-date-from" aria-describedby="teacher-timezone"></label>'+
-      '<label class="teacher-date">Đến ngày <input type="date" id="filter-date-to" aria-describedby="teacher-timezone"></label>'+
-      '<span class="muted" id="teacher-timezone">Giờ Việt Nam (UTC+7)</span>'+
-      '<span class="muted" id="result-count" aria-live="polite"></span>'+
+    '<div id="teacher-view">'+
+      '<div class="toolbar">'+
+        '<select id="filter-exercise" aria-label="Exercise"><option value="">Word to Sentence</option>'+
+          '<option value="'+READING_LESSON.id+'">Reading · '+escapeHtml(READING_LESSON.title)+'</option>'+
+          '<option value="listening">Listening · Sample exercises</option>'+
+          '<optgroup label="Teacher-created exercises">'+
+            '<option value="managed-reading">Reading</option><option value="managed-writing">Writing</option>'+
+            '<option value="managed-listening">Listening</option></optgroup></select>'+
+        '<select id="filter-unit" aria-label="Filter by unit"><option value="">All units</option>'+
+          UNITS.map(function(u){ return '<option value="'+u.id+'">Unit '+u.number+': '+escapeHtml(u.theme)+'</option>'; }).join("")+
+        '</select>'+
+        '<label class="teacher-class">Class <input type="search" id="filter-class" maxlength="200" placeholder="Exact class name"></label>'+
+        '<label class="teacher-date">Từ ngày <input type="date" id="filter-date-from" aria-describedby="teacher-timezone"></label>'+
+        '<label class="teacher-date">Đến ngày <input type="date" id="filter-date-to" aria-describedby="teacher-timezone"></label>'+
+        '<span class="muted" id="teacher-timezone">Giờ Việt Nam (UTC+7)</span>'+
+        '<span class="muted" id="result-count" aria-live="polite"></span>'+
+        '<button class="btn ghost small" id="btn-refresh">Refresh</button>'+
+      '</div>'+
+      '<div id="teacher-list"></div>'+
+      '<div class="toolbar" style="margin-top:14px;">'+
+        '<button class="btn ghost small" id="btn-prev" disabled>Previous</button>'+
+        '<button class="btn ghost small" id="btn-next" disabled>Next</button>'+
+      '</div>'+
     '</div>'+
-    '<div id="teacher-list"></div>'+
-    '<div class="toolbar" style="margin-top:14px;">'+
-      '<button class="btn ghost small" id="btn-prev" disabled>Previous</button>'+
-      '<button class="btn ghost small" id="btn-next" disabled>Next</button>'+
-    '</div>';
+    '<div id="admin-view" hidden></div>';
 
-  document.getElementById("btn-signout").addEventListener("click", signOutTeacher);
-  document.getElementById("btn-refresh").addEventListener("click", loadSubmissions);
+  const submissionsView = body.querySelector("#teacher-view");
+  const adminView = body.querySelector("#admin-view");
+  const submissionsTab = body.querySelector("#btn-tab-submissions");
+  const adminTab = body.querySelector("#btn-tab-admin");
+  let disposeAdmin;
+  body.querySelector("#btn-signout").addEventListener("click", signOutTeacher);
+  submissionsTab.addEventListener("click", () => switchTab(false));
+  adminTab.addEventListener("click", () => switchTab(true));
+
+  function switchTab(showAdmin) {
+    submissionsView.hidden = showAdmin;
+    adminView.hidden = !showAdmin;
+    submissionsTab.setAttribute("aria-pressed", String(!showAdmin));
+    adminTab.setAttribute("aria-pressed", String(showAdmin));
+    if (showAdmin) disposeAdmin ??= mountExerciseAdmin(adminView, user, isCurrentUser);
+    else loadSubmissions();
+  }
 
   var list = document.getElementById("teacher-list");
   var countEl = document.getElementById("result-count");
@@ -170,6 +196,7 @@ function renderDashboard(body, user){
   var pageSize = 50;
   var page = 0;
   let loading;
+  body.querySelector("#btn-refresh").addEventListener("click", loadSubmissions);
   [exerciseFilter, filterEl, classFilter, fromDate, toDate].forEach(filter => filter.addEventListener("change", function(){
     page = 0;
     loadSubmissions();
@@ -178,7 +205,10 @@ function renderDashboard(body, user){
   next.addEventListener("click", function(){ page++; loadSubmissions(); });
 
   loadSubmissions();
-  return () => loading?.abort();
+  return () => {
+    loading?.abort();
+    disposeAdmin?.();
+  };
 
   async function loadSubmissions(){
     loading?.abort();
@@ -190,7 +220,8 @@ function renderDashboard(body, user){
     const mode = exerciseFilter.value;
     const reading = mode === READING_LESSON.id;
     const listening = mode === "listening";
-    filterEl.hidden = reading || listening;
+    const managed = mode.startsWith("managed-");
+    filterEl.hidden = reading || listening || managed;
     if (fromDate.validity.badInput || toDate.validity.badInput || from > through) {
       const message = from > through ? "Từ ngày phải trước hoặc bằng Đến ngày." : "Vui lòng nhập ngày hợp lệ.";
       list.innerHTML = '<div class="banner bad" role="alert">'+message+'</div>';
@@ -208,7 +239,10 @@ function renderDashboard(body, user){
 
     try {
       let query;
-      if (reading) {
+      if (managed) {
+        query = sb.from("exercise_submissions").select("full_name,email,class_name,exercise_title,submitted_at,score,total,responses")
+          .eq("kind", mode.slice("managed-".length));
+      } else if (reading) {
         query = sb.from("reading_submissions").select("full_name,email,class_name,lesson_title,submitted_at,answers,score,total").eq("lesson_id", READING_LESSON.id);
       } else if (listening) {
         query = sb.from("listening_submissions").select("full_name,email,class_name,word,exercise_type,answer,score,submitted_at");
@@ -244,7 +278,8 @@ function renderDashboard(body, user){
   function renderList(rows, mode){
     const reading = mode === READING_LESSON.id;
     const listening = mode === "listening";
-    const scored = reading || listening;
+    const managed = mode.startsWith("managed-");
+    const scored = reading || listening || managed;
     if (!rows.length){
       list.innerHTML = '<div class="banner neutral"><strong>No submissions on this page</strong></div>';
       return;
@@ -252,7 +287,10 @@ function renderDashboard(body, user){
     var trs = rows.map(function(r, i){
       let exerciseLabel = 'U'+escapeHtml(r.unit_number)+' &middot; '+escapeHtml(r.word||"");
       let score = "";
-      if (reading) {
+      if (managed) {
+        exerciseLabel = escapeHtml(r.exercise_title);
+        score = r.score === null ? "Teacher review" : escapeHtml(r.score)+'/'+escapeHtml(r.total);
+      } else if (reading) {
         exerciseLabel = escapeHtml(r.lesson_title);
         score = escapeHtml(r.score)+'/'+escapeHtml(r.total);
       } else if (listening) {
@@ -289,9 +327,13 @@ function renderDashboard(body, user){
     var next = tr.nextElementSibling;
     if (next && next.classList.contains("expand-row")){ next.remove(); return; }
     list.querySelectorAll(".expand-row").forEach(function(r){ r.remove(); });
-    const prompts = listening ? ["Listening response"] : reading ? READING_LESSON.questions.map(question => question.prompt) :
+    const managed = mode.startsWith("managed-");
+    const responses = managed && Array.isArray(data.responses) ? data.responses : [];
+    const prompts = managed ? responses.map(response => response.prompt) :
+      listening ? ["Listening response"] : reading ? READING_LESSON.questions.map(question => question.prompt) :
       (Array.isArray(data.prompts) ? data.prompts : []);
-    let answers = listening ? [data.answer] : (Array.isArray(data.answers) ? data.answers : []);
+    let answers = managed ? responses.map(response => response.answer ?? "Skipped") :
+      listening ? [data.answer] : (Array.isArray(data.answers) ? data.answers : []);
     if (reading) answers = READING_LESSON.questions.map((question, i) =>
       question.options[answers[i] - 1] ?? "Skipped");
     var answersHtml = prompts.map(function(p, i){

@@ -4,10 +4,10 @@ import { escapeHtml } from "./ui.js";
 
 const letters = "ABCD";
 
-export function mountReading(app, lesson, isCurrentView) {
-  const draftKey = "uni-ielts:reading-draft:v1:" + lesson.id;
+export function mountReading(app, lesson, isCurrentView, preview = false) {
+  const draftKey = "uni-ielts:reading-draft:v1:" + lesson.id + (lesson.revision ? ":" + lesson.revision : "");
   const total = lesson.questions.length;
-  let attempt = readDraft();
+  let attempt = preview ? { answers: Array(total).fill(null) } : readDraft();
   let hasDraft = Boolean(attempt);
 
   if (attempt) showExercise();
@@ -24,6 +24,7 @@ export function mountReading(app, lesson, isCurrentView) {
   }
 
   function keepDraft() {
+    if (preview) return;
     try {
       sessionStorage.setItem(draftKey, JSON.stringify(attempt));
       hasDraft = true;
@@ -76,7 +77,7 @@ export function mountReading(app, lesson, isCurrentView) {
   }
 
   function showExercise() {
-    const passage = lesson.paragraphs.map((paragraph, i) => `<p><strong>${letters[i]}.</strong> ${escapeHtml(paragraph)}</p>`).join("");
+    const passage = lesson.paragraphs.map((paragraph, i) => `<p><strong>${String.fromCharCode(65 + i)}.</strong> ${escapeHtml(paragraph)}</p>`).join("");
     const questions = lesson.questions.map((question, i) => `
       <fieldset class="reading-question" id="reading-question-${i + 1}" data-question="${i}">
         <legend>${i + 1}. ${escapeHtml(question.prompt)}</legend>
@@ -84,7 +85,7 @@ export function mountReading(app, lesson, isCurrentView) {
       </fieldset>`).join("");
     const jumps = lesson.questions.map((_, i) => `<button type="button" class="btn ghost small" data-jump="${i}" aria-label="Question ${i + 1}">${i + 1}</button>`).join("");
     app.innerHTML = `
-      <header class="reading-header"><h1>${escapeHtml(lesson.title)}</h1><a href="#home">All exercises</a></header>
+      <header class="reading-header"><h1>${escapeHtml(lesson.title)}</h1>${preview ? "" : '<a href="#home">All exercises</a>'}</header>
       <div class="reading-tabs" aria-label="Reading panels">
         <button type="button" class="btn secondary" data-panel="passage" aria-pressed="true">Passage</button>
         <button type="button" class="btn secondary" data-panel="questions" aria-pressed="false">Questions</button>
@@ -96,7 +97,7 @@ export function mountReading(app, lesson, isCurrentView) {
       <div class="reading-footer">
         <div id="reading-error" class="banner bad" role="alert" hidden></div>
         <div class="reading-actions"><span id="reading-progress" role="status"></span><nav class="reading-jumps" aria-label="Jump to a question">${jumps}</nav>
-          <button type="button" class="btn" id="reading-submit">Submit</button></div>
+          ${preview ? "" : '<button type="button" class="btn" id="reading-submit">Submit</button>'}</div>
       </div>`;
 
     const grid = app.querySelector(".reading-grid");
@@ -114,7 +115,7 @@ export function mountReading(app, lesson, isCurrentView) {
 
     function updateProgress() {
       const answered = attempt.answers.filter(choice => choice !== null).length;
-      progress.textContent = `${answered}/${total} answered` + (hasDraft ? "" : " · Draft unavailable");
+      progress.textContent = `${answered}/${total} answered` + (hasDraft || preview ? "" : " · Draft unavailable");
       jumpButtons.forEach((button, i) => {
         const complete = attempt.answers[i] !== null;
         button.classList.toggle("is-answered", complete);
@@ -138,7 +139,7 @@ export function mountReading(app, lesson, isCurrentView) {
     });
     updateProgress();
 
-    submit.addEventListener("click", async () => {
+    submit?.addEventListener("click", async () => {
       if (submit.disabled) return;
       errorBox.hidden = true;
       if (!backend.client) {
@@ -154,8 +155,11 @@ export function mountReading(app, lesson, isCurrentView) {
       const payload = { p_id: attempt.id, p_lesson_id: lesson.id, p_full_name: attempt.fullName,
         p_email: attempt.email, p_class_name: attempt.className, p_answers: attempt.answers.slice() };
       try {
+        const { p_lesson_id, ...student } = payload;
         const { data, error } = await withRequestDeadline(signal =>
-          backend.client.rpc("submit_reading_attempt", payload).abortSignal(signal));
+          (lesson.revision
+            ? backend.client.rpc("submit_exercise_attempt", { ...student, p_slug: p_lesson_id, p_revision: lesson.revision })
+            : backend.client.rpc("submit_reading_attempt", payload)).abortSignal(signal));
         if (error) throw error;
         if (!data || !Number.isInteger(data.score) || data.total !== total ||
             !Array.isArray(data.correct_answers) || data.correct_answers.length !== total) throw new Error("Invalid reading result");
@@ -165,7 +169,8 @@ export function mountReading(app, lesson, isCurrentView) {
         if (isCurrentView()) showResult(data, payload.p_answers);
       } catch (error) {
         if (!isCurrentView()) return;
-        errorBox.textContent = requestTimedOut(error) ?
+        errorBox.textContent = error?.code === "P0002" ?
+          "This exercise has changed. Reopen the exercise link for the current version." : requestTimedOut(error) ?
           "The server took too long. Select Try again to confirm your submission." :
           "Could not submit. Your answers are still here. Please try again.";
         errorBox.hidden = false;

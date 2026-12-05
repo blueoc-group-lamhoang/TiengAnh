@@ -318,5 +318,364 @@ $$;
 revoke all on function public.submit_listening_attempt(uuid, text, text, text, text, text) from public, anon, authenticated;
 grant execute on function public.submit_listening_attempt(uuid, text, text, text, text, text) to anon, authenticated;
 
+-- Teacher-created exercises keep their content and answer keys in the private schema.
+create or replace function portal_private.valid_exercise_content(kind text, content jsonb)
+returns boolean
+language plpgsql immutable
+set search_path = ''
+as $$
+declare
+  question jsonb;
+begin
+  if jsonb_typeof(content) is distinct from 'object' or pg_column_size(content) > 180000 then
+    return false;
+  end if;
+
+  if kind = 'reading' then
+    if jsonb_typeof(content->'paragraphs') is distinct from 'array'
+       or jsonb_typeof(content->'questions') is distinct from 'array' then return false; end if;
+    if jsonb_array_length(content->'paragraphs') not between 1 and 20
+       or jsonb_array_length(content->'questions') not between 1 and 40
+       or exists (select 1 from jsonb_array_elements(content->'paragraphs') p(value)
+         where jsonb_typeof(value) <> 'string' or char_length(btrim(value #>> '{}')) not between 1 and 5000)
+       then return false; end if;
+    for question in select value from jsonb_array_elements(content->'questions') loop
+      if jsonb_typeof(question->'prompt') is distinct from 'string'
+         or char_length(btrim(question->>'prompt')) not between 1 and 500
+         or jsonb_typeof(question->'correct') is distinct from 'number'
+         or question->>'correct' !~ '^[1-4]$'
+         or jsonb_typeof(question->'options') is distinct from 'array' then return false; end if;
+      if jsonb_array_length(question->'options') <> 4
+         or exists (select 1 from jsonb_array_elements(question->'options') o(value)
+           where jsonb_typeof(value) <> 'string' or char_length(btrim(value #>> '{}')) not between 1 and 500)
+         or (select count(distinct btrim(value)) from jsonb_array_elements_text(question->'options') o(value)) <> 4
+         then return false; end if;
+    end loop;
+    return true;
+  end if;
+
+  if jsonb_typeof(content->'prompt') is distinct from 'string'
+     or char_length(btrim(content->>'prompt')) not between 1 and (case when kind = 'writing' then 5000 else 500 end)
+     then return false; end if;
+  if kind = 'writing' then return true; end if;
+  if kind <> 'listening' or jsonb_typeof(content->'audioUrl') is distinct from 'string'
+     or char_length(content->>'audioUrl') not between 5 and 1000
+     or content->>'audioUrl' !~ '^(https://[^[:space:]]+|[.]/audio/[a-zA-Z0-9/_-]+[.](mp3|wav))$'
+     then return false; end if;
+  if content->>'mode' = 'writing' then return true; end if;
+  if jsonb_typeof(content->'correct') is distinct from 'string'
+     or char_length(btrim(content->>'correct')) not between 1 and 500 then return false; end if;
+  if content->>'mode' = 'dictation' then return content->>'correct' ~ '[[:alnum:]]'; end if;
+  if content->>'mode' is distinct from 'multiple-choice'
+     or jsonb_typeof(content->'options') is distinct from 'array' then return false; end if;
+  return jsonb_array_length(content->'options') between 2 and 6
+    and not exists (select 1 from jsonb_array_elements(content->'options') o(value)
+      where jsonb_typeof(value) <> 'string' or char_length(value #>> '{}') not between 1 and 500
+        or value #>> '{}' <> btrim(value #>> '{}'))
+    and (select count(distinct value) from jsonb_array_elements_text(content->'options') o(value)) =
+      jsonb_array_length(content->'options')
+    and (content->'options') ? (content->>'correct');
+end;
+$$;
+
+create table if not exists portal_private.exercises (
+  slug text primary key check (slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$' and char_length(slug) <= 100),
+  created_by uuid not null references auth.users(id) on delete restrict,
+  kind text not null check (kind in ('reading', 'writing', 'listening')),
+  title text not null check (char_length(btrim(title)) between 1 and 200),
+  content jsonb not null,
+  published boolean not null default false,
+  revision integer not null default 1,
+  deleted_at timestamptz,
+  updated_at timestamptz not null default statement_timestamp(),
+  check (portal_private.valid_exercise_content(kind, content))
+);
+
+create index if not exists exercises_owner_idx on portal_private.exercises (created_by, updated_at desc)
+  where deleted_at is null;
+revoke all on portal_private.exercises from public, anon, authenticated;
+revoke all on function portal_private.valid_exercise_content(text, jsonb) from public, anon, authenticated;
+
+-- Preserve valid rows if the earlier listening-only schema was already applied.
+do $$
+begin
+  if to_regclass('public.listening_exercises') is not null then
+    drop policy if exists "anyone can read published exercises" on public.listening_exercises;
+    drop policy if exists "teachers can manage own exercises" on public.listening_exercises;
+    revoke all on public.listening_exercises from public, anon, authenticated;
+    insert into portal_private.exercises (slug, created_by, kind, title, content, published, updated_at)
+    select old.slug, old.created_by, 'listening', old.title, exercise.content,
+      coalesce(old.published, false), coalesce(old.updated_at, statement_timestamp())
+    from public.listening_exercises old
+    cross join lateral (select jsonb_build_object('mode', old.exercise_type, 'audioUrl', old.audio_url,
+      'prompt', old.prompt, 'options', to_jsonb(old.options), 'correct', old.correct_answer) as content) exercise
+    where old.slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$' and char_length(old.slug) <= 100
+      and portal_private.valid_exercise_content('listening', exercise.content)
+      and exists (select 1 from public.teacher_accounts t where t.user_id = old.created_by)
+    on conflict (slug) do nothing;
+  end if;
+end;
+$$;
+
+create or replace function portal_private.require_teacher()
+returns uuid
+language plpgsql stable
+set search_path = ''
+as $$
+declare
+  teacher uuid := auth.uid();
+begin
+  if teacher is null or not exists (select 1 from public.teacher_accounts where user_id = teacher) then
+    raise exception using errcode = '42501', message = 'Approved teacher access is required';
+  end if;
+  return teacher;
+end;
+$$;
+revoke all on function portal_private.require_teacher() from public, anon, authenticated;
+
+create or replace function public.list_my_exercises()
+returns jsonb
+language plpgsql stable security definer
+set search_path = ''
+as $$
+declare
+  teacher uuid := portal_private.require_teacher();
+begin
+  return coalesce((select jsonb_agg(jsonb_build_object(
+    'slug', slug, 'title', title, 'kind', kind, 'content', content,
+    'published', published, 'revision', revision) order by updated_at desc, slug)
+    from portal_private.exercises where created_by = teacher and deleted_at is null), '[]'::jsonb);
+end;
+$$;
+
+create or replace function public.save_exercise(
+  p_slug text, p_kind text, p_title text, p_content jsonb, p_published boolean, p_revision integer
+)
+returns integer
+language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  teacher uuid := portal_private.require_teacher();
+  current_exercise portal_private.exercises%rowtype;
+begin
+  if p_kind is null or p_kind not in ('reading', 'writing', 'listening') or p_published is null
+     or not portal_private.valid_exercise_content(p_kind, p_content) then
+    raise exception using errcode = '22023', message = 'Check the exercise content and answer key';
+  end if;
+  if p_revision is null then
+    insert into portal_private.exercises (slug, created_by, kind, title, content, published)
+    values (p_slug, teacher, p_kind, btrim(p_title), p_content, p_published)
+    on conflict (slug) do nothing;
+    if found then return 1; end if;
+  end if;
+
+  select * into current_exercise from portal_private.exercises
+  where slug = p_slug and created_by = teacher and deleted_at is null for update;
+  if not found then
+    raise exception using errcode = '23505', message = 'Exercise link is unavailable';
+  end if;
+  if current_exercise.kind = p_kind and current_exercise.title = btrim(p_title)
+      and current_exercise.content = p_content and current_exercise.published = p_published
+      and current_exercise.revision in (coalesce(p_revision, 0), coalesce(p_revision, 0) + 1) then
+    return current_exercise.revision;
+  end if;
+  if current_exercise.revision is distinct from p_revision or current_exercise.kind <> p_kind then
+    raise exception using errcode = '40001', message = 'This exercise changed. Reopen it before saving';
+  end if;
+  update portal_private.exercises
+  set title = btrim(p_title), content = p_content, published = p_published,
+      revision = revision + 1, updated_at = statement_timestamp()
+  where slug = p_slug
+  returning revision into current_exercise.revision;
+  return current_exercise.revision;
+end;
+$$;
+
+create or replace function public.delete_exercise(p_slug text, p_revision integer)
+returns void
+language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  teacher uuid := portal_private.require_teacher();
+begin
+  update portal_private.exercises
+  set deleted_at = statement_timestamp(), published = false, revision = revision + 1
+  where slug = p_slug and created_by = teacher and deleted_at is null and revision = p_revision;
+  if not found and not exists (select 1 from portal_private.exercises
+    where slug = p_slug and created_by = teacher and deleted_at is not null and revision = p_revision + 1) then
+    raise exception using errcode = '40001', message = 'This exercise changed. Refresh the list';
+  end if;
+end;
+$$;
+
+create or replace function public.get_published_exercise(p_slug text)
+returns jsonb
+language sql stable security definer
+set search_path = ''
+as $$
+  select jsonb_build_object('slug', slug, 'kind', kind, 'title', title, 'revision', revision,
+    'content', case kind
+      when 'reading' then jsonb_build_object('paragraphs', content->'paragraphs', 'questions', (
+        select jsonb_agg(jsonb_build_object('prompt', q.value->'prompt', 'options', q.value->'options') order by q.number)
+        from jsonb_array_elements(content->'questions') with ordinality as q(value, number)))
+      when 'listening' then jsonb_build_object('mode', content->'mode', 'prompt', content->'prompt',
+        'audioUrl', content->'audioUrl', 'options', content->'options')
+      else jsonb_build_object('prompt', content->'prompt')
+    end)
+  from portal_private.exercises
+  where slug = p_slug and published and deleted_at is null;
+$$;
+
+create table if not exists public.exercise_submissions (
+  id uuid primary key,
+  exercise_slug text not null references portal_private.exercises(slug),
+  revision integer not null,
+  teacher_id uuid not null references auth.users(id) on delete restrict,
+  kind text not null,
+  exercise_title text not null,
+  full_name text not null,
+  email text not null,
+  class_name text not null,
+  submitted_at timestamptz not null default statement_timestamp(),
+  score integer,
+  total integer,
+  responses jsonb not null,
+  submitted_answers jsonb not null,
+  result jsonb not null
+);
+create index if not exists exercise_submissions_teacher_date_idx
+  on public.exercise_submissions (teacher_id, kind, submitted_at desc, id desc);
+
+alter table public.exercise_submissions enable row level security;
+revoke all on public.exercise_submissions from public, anon, authenticated;
+grant select on public.exercise_submissions to authenticated;
+drop policy if exists "approved teachers can read their exercise submissions" on public.exercise_submissions;
+create policy "approved teachers can read their exercise submissions"
+  on public.exercise_submissions for select to authenticated using (
+    teacher_id = (select auth.uid()) and exists (select 1 from public.teacher_accounts where user_id = (select auth.uid()))
+  );
+
+create or replace function public.submit_exercise_attempt(
+  p_id uuid, p_slug text, p_revision integer, p_full_name text, p_email text, p_class_name text, p_answers jsonb
+)
+returns jsonb
+language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  exercise portal_private.exercises%rowtype;
+  saved public.exercise_submissions%rowtype;
+  clean_name text := btrim(coalesce(p_full_name, ''));
+  clean_email text := btrim(coalesce(p_email, ''));
+  clean_class text := btrim(coalesce(p_class_name, ''));
+  answer text;
+  correct text;
+  score_value integer;
+  total_value integer;
+  answer_key jsonb;
+  responses jsonb;
+  result jsonb;
+begin
+  if p_id is null or p_revision is null or p_answers is null
+     or char_length(clean_name) not between 1 and 200
+     or char_length(clean_email) not between 3 and 200
+     or clean_email !~ '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$'
+     or char_length(clean_class) not between 1 and 200 then
+    raise exception using errcode = '22023', message = 'Invalid student information';
+  end if;
+
+  -- Confirm successful retries even after the teacher edits or archives the exercise.
+  select * into saved from public.exercise_submissions where id = p_id;
+  if not found then
+    select * into exercise from portal_private.exercises
+    where slug = p_slug and revision = p_revision and published and deleted_at is null for share;
+    if not found then
+      raise exception using errcode = 'P0002', message = 'This exercise was changed or unpublished';
+    end if;
+    if exercise.kind = 'reading' then
+      total_value := jsonb_array_length(exercise.content->'questions');
+      if jsonb_typeof(p_answers) <> 'array' then
+        raise exception using errcode = '22023', message = 'Invalid Reading answers';
+      end if;
+      if jsonb_array_length(p_answers) <> total_value or exists (
+        select 1 from jsonb_array_elements(p_answers) a(value)
+        where value <> 'null'::jsonb and (jsonb_typeof(value) <> 'number' or value::text !~ '^[1-4]$')
+      ) then
+        raise exception using errcode = '22023', message = 'Invalid Reading answers';
+      end if;
+      select count(*) filter (where (p_answers->(q.number::integer - 1)) = (q.value->'correct'))::integer,
+        jsonb_agg(q.value->'correct' order by q.number),
+        jsonb_agg(jsonb_build_object('prompt', q.value->'prompt', 'answer',
+          q.value->'options'->(case when p_answers->(q.number::integer - 1) <> 'null'::jsonb
+            then (p_answers->>(q.number::integer - 1))::integer - 1 end)) order by q.number)
+      into score_value, answer_key, responses
+      from jsonb_array_elements(exercise.content->'questions') with ordinality as q(value, number);
+      result := jsonb_build_object('score', score_value, 'total', total_value, 'correct_answers', answer_key);
+    else
+      answer := btrim(p_answers #>> '{}');
+      if jsonb_typeof(p_answers) <> 'string' or answer !~ '[^[:space:]]'
+         or char_length(answer) not between 1 and (case when exercise.kind = 'writing' then 5000 else 500 end) then
+        raise exception using errcode = '22023', message = 'Invalid answer';
+      end if;
+      if exercise.kind = 'listening' and exercise.content->>'mode' <> 'writing' then
+        correct := exercise.content->>'correct';
+        total_value := 1;
+        if exercise.content->>'mode' = 'multiple-choice' then
+          if not ((exercise.content->'options') ? answer) then
+            raise exception using errcode = '22023', message = 'Invalid answer choice';
+          end if;
+          score_value := (answer = correct)::integer;
+        else
+          score_value := (btrim(regexp_replace(lower(answer), '[^[:alnum:]]+', ' ', 'g')) =
+            btrim(regexp_replace(lower(correct), '[^[:alnum:]]+', ' ', 'g')))::integer;
+        end if;
+      end if;
+      responses := jsonb_build_array(jsonb_build_object('prompt', exercise.content->'prompt', 'answer', answer));
+      result := jsonb_build_object('score', score_value, 'correct_answer', correct);
+    end if;
+    insert into public.exercise_submissions (id, exercise_slug, revision, teacher_id, kind, exercise_title,
+      full_name, email, class_name, score, total, responses, submitted_answers, result)
+    values (p_id, p_slug, p_revision, exercise.created_by, exercise.kind, exercise.title,
+      clean_name, clean_email, clean_class, score_value, total_value, responses, p_answers, result)
+    on conflict (id) do nothing;
+    select * into saved from public.exercise_submissions where id = p_id;
+  end if;
+  if saved.exercise_slug is distinct from p_slug or saved.revision is distinct from p_revision
+     or saved.full_name is distinct from clean_name or saved.email is distinct from clean_email
+     or saved.class_name is distinct from clean_class or saved.submitted_answers is distinct from p_answers then
+    raise exception using errcode = '23505', message = 'Submission ID already in use';
+  end if;
+  return saved.result;
+end;
+$$;
+
+revoke all on function public.list_my_exercises() from public, anon, authenticated;
+revoke all on function public.save_exercise(text, text, text, jsonb, boolean, integer) from public, anon, authenticated;
+revoke all on function public.delete_exercise(text, integer) from public, anon, authenticated;
+revoke all on function public.get_published_exercise(text) from public, anon, authenticated;
+revoke all on function public.submit_exercise_attempt(uuid, text, integer, text, text, text, jsonb) from public, anon, authenticated;
+grant execute on function public.list_my_exercises() to authenticated;
+grant execute on function public.save_exercise(text, text, text, jsonb, boolean, integer) to authenticated;
+grant execute on function public.delete_exercise(text, integer) to authenticated;
+grant execute on function public.get_published_exercise(text) to anon, authenticated;
+grant execute on function public.submit_exercise_attempt(uuid, text, integer, text, text, text, jsonb) to anon, authenticated;
+
+-- Public audio files can be streamed from a shared exercise link. Uploads are owner-scoped.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('exercise-audio', 'exercise-audio', true, 6291456, array['audio/mpeg'])
+on conflict (id) do update set public = excluded.public,
+  file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "approved teachers upload their exercise audio" on storage.objects;
+create policy "approved teachers upload their exercise audio"
+  on storage.objects for insert to authenticated with check (
+    bucket_id = 'exercise-audio'
+    and name ~ '^[0-9a-f-]{36}/[0-9a-f-]{36}[.]mp3$'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+    and exists (select 1 from public.teacher_accounts where user_id = (select auth.uid()))
+  );
+
 notify pgrst, 'reload schema';
 commit;

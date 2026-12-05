@@ -108,7 +108,27 @@ git commit -m "Update content"
 git push
 ```
 
-### Nguồn âm thanh cho bài Listening
+### Tạo và giao bài trong Teacher
+
+Sau khi chạy bản mới của `supabase/schema.sql` và triển khai frontend, mở
+**Teacher → Manage Exercises**, chọn **Reading**, **Writing** hoặc **Listening**
+rồi tạo bài mới.
+
+- **Reading** dùng một bài đọc và tối đa 40 câu trắc nghiệm 4 lựa chọn. Học
+  sinh làm bài ở bố cục đoạn đọc và câu hỏi, rồi xem điểm khi nộp.
+- **Writing** dùng một đề tự luận. Bài nộp hiện trong Teacher để giáo viên đọc.
+- **Listening** hỗ trợ trắc nghiệm, chép chính tả và nghe rồi viết. Chọn file
+  MP3 từ máy (tối đa 6 MB) hoặc nhập link YouTube cho phép nhúng hay link âm
+  thanh HTTPS. Trắc nghiệm và chính tả được chấm tự động.
+
+Dùng **Preview as student** để xem bài thử. Để lưu nháp, bỏ chọn **Publish
+student link**. Chọn mục này rồi lưu để lấy **Copy link** và gửi cho học sinh.
+Bạn có thể sửa, chuyển về nháp hoặc xóa bài. Khi xóa, link ngừng mở và bài đã
+nộp vẫn hiện trong **View Submissions → Teacher-created exercises**. Giáo viên
+quản lý bài của tài khoản mình. File MP3 được phát qua URL công khai của
+Supabase Storage, vì vậy chỉ tải lên tài liệu nghe bạn có thể chia sẻ.
+
+### Nguồn âm thanh cho bài Listening mẫu
 
 Mở `docs/exercises.js` và đặt `audioUrl` của bài trong `LISTENING_EXERCISES`.
 

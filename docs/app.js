@@ -5,6 +5,7 @@ import { mountTeacher } from "./teacher.js";
 import { mountReading } from "./reading.js";
 import { mountListening } from "./listening.js";
 import { READING_LESSON } from "./reading-lesson.js";
+import { openPublishedExercise } from "./managed-exercise.js";
 
 const app = document.getElementById("app");
 const navLinks = document.querySelectorAll("#siteNav a");
@@ -42,6 +43,8 @@ function route() {
     } else {
       renderNotFound(app);
     }
+  } else if (hash.startsWith("exercise-")) {
+    disposeView = openPublishedExercise(app, hash.slice("exercise-".length), isCurrentView);
   } else if (hash === "teacher") {
     disposeView = mountTeacher(app, isCurrentView);
   } else {
