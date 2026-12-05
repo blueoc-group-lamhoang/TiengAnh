@@ -10,6 +10,8 @@ log; chỉ giáo viên cần đăng nhập để xem trang Teacher.
 - `docs/app.js` — điều hướng. `docs/catalog.js` hiển thị danh sách Unit và từ.
 - `docs/exercises.js`, `docs/student.js`, `docs/teacher.js` — nội dung bài tập, luồng
   làm bài và trang giáo viên. `docs/ui.js` có các hàm hiển thị dùng chung.
+- `docs/reading-lesson.js` có đoạn đọc và câu hỏi của bài Reading mẫu. Supabase
+  giữ đáp án đúng trong `portal_private.reading_keys` và chấm khi học viên nộp bài.
 - `supabase/schema.sql` — thiết lập bảng `submissions`, danh sách giáo viên và
   quyền truy cập trên Supabase. Có thể chạy lại khi nâng cấp project hiện có.
 
@@ -67,6 +69,12 @@ log; chỉ giáo viên cần đăng nhập để xem trang Teacher.
 - Mở `.../#teacher` và đăng nhập bằng tài khoản đã được cấp quyền ở bước 3.
   Lọc theo Unit hoặc khoảng ngày nộp theo giờ Việt Nam, chuyển trang hoặc bấm
   vào một dòng để đọc chi tiết.
+- Mở `.../#reading-screen-habits-v1` để làm bài Reading mẫu. Sau khi nộp, học viên
+  thấy số câu đúng và đáp án. Trong Teacher, chọn bài Reading ở ô **Exercise**
+  để xem điểm, lọc theo lớp hoặc khoảng ngày.
+- Khi cài mới, thêm đáp án trong Supabase SQL Editor vào
+  `portal_private.reading_keys` với mã bài `screen-habits-v1`, tiêu đề bài và mảng
+  `correct_answers` theo thứ tự câu hỏi. Dùng số 1–4 cho lựa chọn A–D.
 - Câu đang viết được lưu trong tab hiện tại. Học viên có thể tải lại trang và
   tiếp tục, hoặc bấm **Try again** nếu lần nộp trước gặp lỗi.
 

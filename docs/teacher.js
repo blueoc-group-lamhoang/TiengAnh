@@ -1,4 +1,5 @@
 import { UNITS } from "./exercises.js";
+import { READING_LESSON } from "./reading-lesson.js";
 import { backend, requestTimedOut, withRequestDeadline } from "./backend.js";
 import { escapeHtml, formatDateTime } from "./ui.js";
 
@@ -17,7 +18,7 @@ export function mountTeacher(app, isCurrentView){
   }
 
   app.innerHTML =
-    '<div class="hero"><h1>Teacher dashboard</h1><p>Submitted Word to Sentence logs from your students.</p></div>'+
+    '<div class="hero"><h1>Teacher dashboard</h1><p>Review submitted vocabulary and Reading exercises.</p></div>'+
     '<div id="teacher-body"><div class="banner neutral"><div><strong>Checking access&hellip;</strong></div></div></div>';
 
   const body = document.getElementById("teacher-body");
@@ -136,9 +137,12 @@ function renderDashboard(body, user){
       '<button class="btn ghost small" id="btn-signout">Sign out</button>'+
     '</div>'+
     '<div class="toolbar">'+
+      '<select id="filter-exercise" aria-label="Exercise"><option value="">Word to Sentence</option>'+
+        '<option value="'+READING_LESSON.id+'">Reading · '+escapeHtml(READING_LESSON.title)+'</option></select>'+
       '<select id="filter-unit" aria-label="Filter by unit"><option value="">All units</option>'+
         UNITS.map(function(u){ return '<option value="'+u.id+'">Unit '+u.number+': '+escapeHtml(u.theme)+'</option>'; }).join("")+
       '</select>'+
+      '<label class="teacher-class">Class <input type="search" id="filter-class" maxlength="200" placeholder="Exact class name"></label>'+
       '<label class="teacher-date">Từ ngày <input type="date" id="filter-date-from" aria-describedby="teacher-timezone"></label>'+
       '<label class="teacher-date">Đến ngày <input type="date" id="filter-date-to" aria-describedby="teacher-timezone"></label>'+
       '<span class="muted" id="teacher-timezone">Giờ Việt Nam (UTC+7)</span>'+
@@ -156,6 +160,8 @@ function renderDashboard(body, user){
   var list = document.getElementById("teacher-list");
   var countEl = document.getElementById("result-count");
   var filterEl = document.getElementById("filter-unit");
+  const exerciseFilter = document.getElementById("filter-exercise");
+  const classFilter = document.getElementById("filter-class");
   const fromDate = document.getElementById("filter-date-from");
   const toDate = document.getElementById("filter-date-to");
   var prev = document.getElementById("btn-prev");
@@ -163,7 +169,7 @@ function renderDashboard(body, user){
   var pageSize = 50;
   var page = 0;
   let loading;
-  [filterEl, fromDate, toDate].forEach(filter => filter.addEventListener("change", function(){
+  [exerciseFilter, filterEl, classFilter, fromDate, toDate].forEach(filter => filter.addEventListener("change", function(){
     page = 0;
     loadSubmissions();
   }));
@@ -180,6 +186,8 @@ function renderDashboard(body, user){
 
     const from = fromDate.valueAsNumber;
     const through = toDate.valueAsNumber;
+    const reading = exerciseFilter.value === READING_LESSON.id;
+    filterEl.hidden = reading;
     if (fromDate.validity.badInput || toDate.validity.badInput || from > through) {
       const message = from > through ? "Từ ngày phải trước hoặc bằng Đến ngày." : "Vui lòng nhập ngày hợp lệ.";
       list.innerHTML = '<div class="banner bad" role="alert">'+message+'</div>';
@@ -196,8 +204,11 @@ function renderDashboard(body, user){
     }
 
     try {
-      let query = sb.from("submissions").select("full_name,email,class_name,unit_number,word,submitted_at,prompts,answers");
-      if (filterEl.value) query = query.eq("unit_id", filterEl.value);
+      let query = reading ?
+        sb.from("reading_submissions").select("full_name,email,class_name,lesson_title,submitted_at,answers,score,total").eq("lesson_id", READING_LESSON.id) :
+        sb.from("submissions").select("full_name,email,class_name,unit_number,word,submitted_at,prompts,answers");
+      if (!reading && filterEl.value) query = query.eq("unit_id", filterEl.value);
+      if (classFilter.value.trim()) query = query.eq("class_name", classFilter.value.trim());
       // Date inputs give UTC midnight for the selected calendar day. Shift the bounds to Vietnam time.
       if (!Number.isNaN(from)) query = query.gte("submitted_at", new Date(from - vietnamOffsetMs).toISOString());
       // An exclusive bound at the next midnight includes the entire last day, including fractional seconds.
@@ -213,7 +224,7 @@ function renderDashboard(body, user){
       prev.disabled = page === 0;
       rows = rows.slice(0, pageSize);
       if (rows.length) countEl.textContent = "Showing " + (start + 1) + "–" + (start + rows.length);
-      renderList(rows);
+      renderList(rows, reading);
     } catch (error) {
       if (!isCurrentRequest()) return;
       prev.disabled = page === 0;
@@ -222,7 +233,7 @@ function renderDashboard(body, user){
     }
   }
 
-  function renderList(rows){
+  function renderList(rows, reading){
     if (!rows.length){
       list.innerHTML = '<div class="banner neutral"><strong>No submissions on this page</strong></div>';
       return;
@@ -233,37 +244,41 @@ function renderDashboard(body, user){
           '<td>'+escapeHtml(r.full_name||"")+'</td>'+
           '<td>'+escapeHtml(r.email||"")+'</td>'+
           '<td>'+escapeHtml(r.class_name||"")+'</td>'+
-          '<td>U'+escapeHtml(r.unit_number)+' &middot; '+escapeHtml(r.word||"")+'</td>'+
+          (reading ? '<td>'+escapeHtml(r.lesson_title)+'</td><td>'+escapeHtml(r.score)+'/'+escapeHtml(r.total)+'</td>' :
+            '<td>U'+escapeHtml(r.unit_number)+' &middot; '+escapeHtml(r.word||"")+'</td>')+
           '<td>'+escapeHtml(formatDateTime(r.submitted_at))+'</td>'+
         '</tr>'
       );
     }).join("");
     list.innerHTML =
       '<div class="table-wrap"><table class="log-table">'+
-        '<thead><tr><th>Name</th><th>Email</th><th>Class</th><th>Word</th><th>Submitted</th></tr></thead>'+
+        '<thead><tr><th>Name</th><th>Email</th><th>Class</th>'+(reading ? '<th>Reading</th><th>Score</th>' : '<th>Word</th>')+'<th>Submitted</th></tr></thead>'+
         '<tbody>'+trs+'</tbody>'+
       '</table></div>';
 
     list.querySelectorAll(".data-row").forEach(function(tr){
-      tr.addEventListener("click", function(){ toggleExpand(tr, rows[Number(tr.getAttribute("data-i"))]); });
+      tr.addEventListener("click", function(){ toggleExpand(tr, rows[Number(tr.getAttribute("data-i"))], reading); });
       tr.addEventListener("keydown", function(e){
-        if (e.key==="Enter" || e.key===" "){ e.preventDefault(); toggleExpand(tr, rows[Number(tr.getAttribute("data-i"))]); }
+        if (e.key==="Enter" || e.key===" "){ e.preventDefault(); toggleExpand(tr, rows[Number(tr.getAttribute("data-i"))], reading); }
       });
     });
   }
 
-  function toggleExpand(tr, data){
+  function toggleExpand(tr, data, reading){
     var next = tr.nextElementSibling;
     if (next && next.classList.contains("expand-row")){ next.remove(); return; }
     list.querySelectorAll(".expand-row").forEach(function(r){ r.remove(); });
-    var prompts = Array.isArray(data.prompts) ? data.prompts : [];
-    var answers = Array.isArray(data.answers) ? data.answers : [];
+    const prompts = reading ? READING_LESSON.questions.map(question => question.prompt) :
+      (Array.isArray(data.prompts) ? data.prompts : []);
+    let answers = Array.isArray(data.answers) ? data.answers : [];
+    if (reading) answers = READING_LESSON.questions.map((question, i) =>
+      question.options[answers[i] - 1] ?? "Skipped");
     var answersHtml = prompts.map(function(p, i){
       return '<div class="answer-item"><div class="q">'+escapeHtml(p)+'</div><div class="a">'+escapeHtml(answers[i]||"")+'</div></div>';
     }).join("");
     var tr2 = document.createElement("tr");
     tr2.className = "expand-row";
-    tr2.innerHTML = '<td colspan="5">'+answersHtml+'</td>';
+    tr2.innerHTML = '<td colspan="'+(reading ? 6 : 5)+'">'+answersHtml+'</td>';
     tr.parentNode.insertBefore(tr2, tr.nextSibling);
   }
 }

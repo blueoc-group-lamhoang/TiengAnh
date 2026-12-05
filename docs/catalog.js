@@ -1,6 +1,7 @@
 import { escapeHtml } from "./ui.js";
 import { UNITS } from "./exercises.js";
 import { backend } from "./backend.js";
+import { READING_LESSON } from "./reading-lesson.js";
 
 export function renderHome(app){
   var unitCards = UNITS.map(function(u){
@@ -19,10 +20,15 @@ export function renderHome(app){
   app.innerHTML =
     (backend.problem ? '<div class="banner bad" role="status" style="margin-bottom:22px;"><div><strong>Online submissions are unavailable</strong>'+escapeHtml(backend.problem)+'</div></div>' : '')+
     '<div class="hero">'+
-      '<h1>Word to Sentence exercises</h1>'+
-      '<p>Pick a unit from Barron’s Essential Words for the IELTS, choose a word, read the passage it appears in, then write your own sentences for your teacher’s log.</p>'+
+      '<h1>IELTS exercises</h1>'+
+      '<p>Choose a vocabulary unit or open the Reading practice.</p>'+
     '</div>'+
-    '<div class="grid">'+unitCards+'</div>';
+    '<div class="grid">'+unitCards+
+      '<div class="card unit-card reading-card">'+
+        '<div class="unit-kicker">IELTS Reading</div><h3>'+escapeHtml(READING_LESSON.title)+'</h3>'+
+        '<div class="muted">1 passage &middot; '+READING_LESSON.questions.length+' multiple-choice questions</div>'+
+        '<div class="card-footer"><a class="btn block" href="#reading-'+READING_LESSON.id+'">Open Reading</a></div>'+
+      '</div></div>';
 }
 
 export function renderUnit(app, unit){

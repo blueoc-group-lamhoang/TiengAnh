@@ -2,6 +2,8 @@ import { findUnit, findWord } from "./exercises.js";
 import { renderHome, renderUnit, renderNotFound } from "./catalog.js";
 import { mountStudent } from "./student.js";
 import { mountTeacher } from "./teacher.js";
+import { mountReading } from "./reading.js";
+import { READING_LESSON } from "./reading-lesson.js";
 
 const app = document.getElementById("app");
 const navLinks = document.querySelectorAll("#siteNav a");
@@ -16,6 +18,7 @@ function route() {
 
   const hash = location.hash.slice(1);
   const navRoute = hash === "teacher" ? "teacher" : "home";
+  app.classList.toggle("reading-layout", hash === "reading-" + READING_LESSON.id);
   navLinks.forEach(link => link.classList.toggle("active", link.dataset.route === navRoute));
 
   if (!hash || hash === "home") {
@@ -29,6 +32,8 @@ function route() {
     const exercise = findWord(wordId);
     if (exercise) mountStudent(app, wordId, exercise, isCurrentView);
     else renderNotFound(app);
+  } else if (hash === "reading-" + READING_LESSON.id) {
+    mountReading(app, READING_LESSON, isCurrentView);
   } else if (hash === "teacher") {
     disposeView = mountTeacher(app, isCurrentView);
   } else {
