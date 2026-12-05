@@ -677,5 +677,36 @@ create policy "approved teachers upload their exercise audio"
     and exists (select 1 from public.teacher_accounts where user_id = (select auth.uid()))
   );
 
+-- Student profiles
+create table if not exists public.student_profiles (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  full_name text not null check (char_length(btrim(full_name)) between 1 and 200),
+  class_name text not null check (char_length(btrim(class_name)) between 1 and 200),
+  created_at timestamptz default statement_timestamp()
+);
+
+alter table public.student_profiles enable row level security;
+revoke all on public.student_profiles from public, anon, authenticated;
+grant select, update on public.student_profiles to authenticated;
+
+drop policy if exists "students can read own profile" on public.student_profiles;
+create policy "students can read own profile"
+  on public.student_profiles for select to authenticated
+  using (user_id = (select auth.uid()));
+
+drop policy if exists "students can update own profile" on public.student_profiles;
+create policy "students can update own profile"
+  on public.student_profiles for update to authenticated
+  using (user_id = (select auth.uid()))
+  with check (user_id = (select auth.uid()));
+
+-- Update listening_submissions to reference student_profiles
+alter table public.listening_submissions add column if not exists user_id uuid references auth.users(id) on delete set null;
+create index if not exists listening_submissions_user_id_idx on public.listening_submissions(user_id);
+
+-- Update submissions to reference student_profiles
+alter table public.submissions add column if not exists user_id uuid references auth.users(id) on delete set null;
+create index if not exists submissions_user_id_idx on public.submissions(user_id);
+
 notify pgrst, 'reload schema';
 commit;
