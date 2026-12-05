@@ -6,13 +6,15 @@ import { mountReading } from "./reading.js";
 import { mountListening } from "./listening.js";
 import { READING_LESSON } from "./reading-lesson.js";
 import { openPublishedExercise } from "./managed-exercise.js";
+import { getStudentSession, mountStudentAuth } from "./student-auth.js";
+import { mountStudentDashboard } from "./student-dashboard.js";
 
 const app = document.getElementById("app");
 const navLinks = document.querySelectorAll("#siteNav a");
 let viewVersion = 0;
 let disposeView;
 
-function route() {
+async function route() {
   const currentView = ++viewVersion;
   const isCurrentView = () => currentView === viewVersion;
   disposeView?.();
@@ -24,19 +26,44 @@ function route() {
   navLinks.forEach(link => link.classList.toggle("active", link.dataset.route === navRoute));
 
   if (!hash || hash === "home") {
-    renderHome(app);
+    const user = await getStudentSession();
+    if (user) {
+      mountStudentDashboard(app, user);
+    } else {
+      mountStudentAuth(app, route);
+    }
   } else if (hash.startsWith("unit-")) {
+    const user = await getStudentSession();
+    if (!user) {
+      mountStudentAuth(app, route);
+      return;
+    }
     const unit = findUnit(hash.slice(5));
     if (unit) renderUnit(app, unit);
     else renderNotFound(app);
   } else if (hash.startsWith("word-")) {
+    const user = await getStudentSession();
+    if (!user) {
+      mountStudentAuth(app, route);
+      return;
+    }
     const wordId = hash.slice(5);
     const exercise = findWord(wordId);
     if (exercise) mountStudent(app, wordId, exercise, isCurrentView);
     else renderNotFound(app);
   } else if (hash === "reading-" + READING_LESSON.id) {
+    const user = await getStudentSession();
+    if (!user) {
+      mountStudentAuth(app, route);
+      return;
+    }
     mountReading(app, READING_LESSON, isCurrentView);
   } else if (hash.startsWith("listening-")) {
+    const user = await getStudentSession();
+    if (!user) {
+      mountStudentAuth(app, route);
+      return;
+    }
     const slug = hash.slice(10);
     if (LISTENING_EXERCISES.some(e => e.slug === slug)) {
       mountListening(app, slug, isCurrentView);
@@ -44,6 +71,11 @@ function route() {
       renderNotFound(app);
     }
   } else if (hash.startsWith("exercise-")) {
+    const user = await getStudentSession();
+    if (!user) {
+      mountStudentAuth(app, route);
+      return;
+    }
     disposeView = openPublishedExercise(app, hash.slice("exercise-".length), isCurrentView);
   } else if (hash === "teacher") {
     disposeView = mountTeacher(app, isCurrentView);
