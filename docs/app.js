@@ -1,0 +1,42 @@
+import { findUnit, findWord } from "./exercises.js";
+import { renderHome, renderUnit, renderNotFound } from "./catalog.js";
+import { mountStudent } from "./student.js";
+import { mountTeacher } from "./teacher.js";
+
+const app = document.getElementById("app");
+const navLinks = document.querySelectorAll("#siteNav a");
+let viewVersion = 0;
+let disposeView;
+
+function route() {
+  const currentView = ++viewVersion;
+  const isCurrentView = () => currentView === viewVersion;
+  disposeView?.();
+  disposeView = undefined;
+
+  const hash = location.hash.slice(1);
+  const navRoute = hash === "teacher" ? "teacher" : "home";
+  navLinks.forEach(link => link.classList.toggle("active", link.dataset.route === navRoute));
+
+  if (!hash || hash === "home") {
+    renderHome(app);
+  } else if (hash.startsWith("unit-")) {
+    const unit = findUnit(hash.slice(5));
+    if (unit) renderUnit(app, unit);
+    else renderNotFound(app);
+  } else if (hash.startsWith("word-")) {
+    const wordId = hash.slice(5);
+    const exercise = findWord(wordId);
+    if (exercise) mountStudent(app, wordId, exercise, isCurrentView);
+    else renderNotFound(app);
+  } else if (hash === "teacher") {
+    disposeView = mountTeacher(app, isCurrentView);
+  } else {
+    renderNotFound(app);
+  }
+
+  window.scrollTo(0, 0);
+}
+
+window.addEventListener("hashchange", route);
+route();

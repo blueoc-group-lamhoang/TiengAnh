@@ -4,7 +4,12 @@ Web app tĩnh (HTML/CSS/JS thuần, không framework) cho bài tập "Word to Se
 Barron's Essential Words for the IELTS. Học viên không cần đăng nhập để làm bài và nộp
 log; chỉ giáo viên cần đăng nhập để xem trang Teacher.
 
-- `docs/index.html` — toàn bộ app (nội dung từ vựng, giao diện, logic).
+- `docs/index.html`, `docs/style.css` — khung trang và giao diện.
+- `docs/config.js` — URL và publishable key của Supabase. `docs/backend.js` tạo kết nối
+  và giới hạn 15 giây cho mỗi yêu cầu mạng.
+- `docs/app.js` — điều hướng. `docs/catalog.js` hiển thị danh sách Unit và từ.
+- `docs/exercises.js`, `docs/student.js`, `docs/teacher.js` — nội dung bài tập, luồng
+  làm bài và trang giáo viên. `docs/ui.js` có các hàm hiển thị dùng chung.
 - `supabase/schema.sql` — thiết lập bảng `submissions`, danh sách giáo viên và
   quyền truy cập trên Supabase. Có thể chạy lại khi nâng cấp project hiện có.
 
@@ -37,15 +42,14 @@ log; chỉ giáo viên cần đăng nhập để xem trang Teacher.
 ## 4. Lấy config và gắn vào app
 
 1. Vào **Project Settings (biểu tượng bánh răng) → API**.
-2. Copy **Project URL** và **anon public key**.
-3. Mở `docs/index.html`, tìm đoạn:
+2. Copy **Project URL** và **Publishable key**.
+3. Mở `docs/config.js`, tìm đoạn:
    ```js
-   var SUPABASE_URL = "YOUR_SUPABASE_URL";
-   var SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY";
+   export const SUPABASE_URL = "YOUR_SUPABASE_URL";
+   export const SUPABASE_PUBLISHABLE_KEY = "YOUR_SUPABASE_PUBLISHABLE_KEY";
    ```
-   thay bằng giá trị thật vừa copy. (Đây là key công khai (anon), không phải bí mật —
-   an toàn khi để trong code công khai, vì quyền truy cập dữ liệu được quyết định bởi
-   policy trong `supabase/schema.sql`, không phải bởi key này.)
+   Thay bằng giá trị vừa sao chép. Tệp này được phục vụ công khai cho trình duyệt.
+   Quyền truy cập dữ liệu được quy định trong `supabase/schema.sql`.
 4. Commit và push lại lên GitHub:
    ```
    git add -A
@@ -56,6 +60,8 @@ log; chỉ giáo viên cần đăng nhập để xem trang Teacher.
 
 ## 5. Dùng thử
 
+- Để xem bản local, chạy `python -m http.server 8000 --bind 127.0.0.1 --directory docs`
+  từ gốc repo, rồi mở `http://127.0.0.1:8000/`. Các module JavaScript được tải qua HTTP.
 - Mở https://tuoitantuong-ui.github.io/TiengAnh/ → chọn 1 từ → làm bài → Submit.
   Nếu cấu hình đúng, sẽ thấy "Log submitted".
 - Mở `.../#teacher` và đăng nhập bằng tài khoản đã được cấp quyền ở bước 3.
@@ -78,7 +84,8 @@ log; chỉ giáo viên cần đăng nhập để xem trang Teacher.
 
 ## 7. Cập nhật nội dung sau này
 
-Sửa `docs/index.html` (thêm unit, thêm từ, đổi màu...) rồi:
+Cập nhật Unit và từ trong `docs/exercises.js`, hoặc đổi giao diện trong
+`docs/style.css`, rồi:
 ```
 git add -A
 git commit -m "Update content"

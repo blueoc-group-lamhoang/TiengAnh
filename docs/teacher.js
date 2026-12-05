@@ -1,0 +1,246 @@
+import { UNITS } from "./exercises.js";
+import { backend, requestTimedOut, withRequestDeadline } from "./backend.js";
+import { escapeHtml, formatDateTime } from "./ui.js";
+
+const sb = backend.client;
+
+/** @returns {(() => void)|undefined} Cleanup for the session listener and any list request. */
+export function mountTeacher(app, isCurrentView){
+  if (!sb){
+    app.innerHTML =
+      '<div class="hero"><h1>Teacher dashboard</h1></div>'+
+      '<div class="banner bad"><div><strong>Sign-in is unavailable</strong>'+
+      escapeHtml(backend.problem)+'</div></div>';
+    return;
+  }
+
+  app.innerHTML =
+    '<div class="hero"><h1>Teacher dashboard</h1><p>Submitted Word to Sentence logs from your students.</p></div>'+
+    '<div id="teacher-body"><div class="banner neutral"><div><strong>Checking access&hellip;</strong></div></div></div>';
+
+  const body = document.getElementById("teacher-body");
+  let activeUserId;
+  let authGeneration = 0;
+  let disposeDashboard;
+  let sessionReady;
+  const initialSession = new Promise(resolve => { sessionReady = resolve; });
+  withRequestDeadline(() => initialSession).catch(() => {
+    if (!isCurrentView() || activeUserId !== undefined) return;
+    body.innerHTML = '<div class="banner bad" role="alert">Could not restore the sign-in session. Reload the page to try again.</div>'+
+      '<button class="btn" id="btn-reload" style="margin-top:14px;">Reload page</button>';
+    document.getElementById("btn-reload").addEventListener("click", () => location.reload());
+  });
+  const { data: { subscription } } = sb.auth.onAuthStateChange(function(event, session){
+    if (!isCurrentView()) return;
+    sessionReady();
+    const user = session?.user;
+    const userId = user?.id ?? null;
+    if (userId === activeUserId) return;
+    activeUserId = userId;
+    const generation = ++authGeneration;
+    disposeDashboard?.();
+    disposeDashboard = undefined;
+
+    function isCurrentUser(){ return isCurrentView() && authGeneration === generation; }
+
+    if (!user){ renderLogin(body); return; }
+    body.innerHTML = '<div class="banner neutral" role="status"><strong>Checking teacher access…</strong></div>';
+
+    // Make the database request after the Supabase auth callback has returned.
+    setTimeout(checkAccess, 0);
+
+    async function checkAccess(){
+      if (!isCurrentUser()) return;
+      body.innerHTML = '<div class="banner neutral" role="status"><strong>Checking teacher access…</strong></div>';
+      try {
+        const { data, error } = await withRequestDeadline(signal =>
+          sb.from("teacher_accounts").select("user_id").eq("user_id", userId).maybeSingle().abortSignal(signal));
+        if (!isCurrentUser()) return;
+        if (error) throw error;
+        if (data) disposeDashboard = renderDashboard(body, user);
+        else showAccessMessage(body, "This account has not been approved for the teacher dashboard.");
+      } catch (error) {
+        if (!isCurrentUser()) return;
+        const message = requestTimedOut(error) ? "The access check timed out." : "Could not check teacher access.";
+        showAccessMessage(body, message, checkAccess);
+      }
+    }
+  });
+  return () => {
+    sessionReady();
+    disposeDashboard?.();
+    subscription.unsubscribe();
+  };
+}
+
+function showAccessMessage(body, message, retry){
+  body.innerHTML = '<div class="banner bad" role="alert">'+escapeHtml(message)+'</div>'+
+    '<div class="toolbar" style="margin-top:14px;">'+
+      (retry ? '<button class="btn" id="btn-access-retry">Try again</button>' : '')+
+      '<button class="btn ghost" id="btn-signout">Sign out</button></div>';
+  if (retry) document.getElementById("btn-access-retry").addEventListener("click", retry);
+  document.getElementById("btn-signout").addEventListener("click", signOutTeacher);
+}
+
+async function signOutTeacher(event){
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    const { error } = await withRequestDeadline(() => sb.auth.signOut({ scope: "local" }));
+    if (error) throw error;
+  } catch {
+    button.textContent = "Sign-out failed. Try again";
+    button.disabled = false;
+  }
+}
+
+function renderLogin(body){
+  body.innerHTML =
+    '<form class="card login-box" id="teacher-login">'+
+      '<div class="field"><label for="login-email">Email</label><input id="login-email" type="email" autocomplete="username" placeholder="teacher@example.com" required></div>'+
+      '<div class="field"><label for="login-pass">Password</label><input id="login-pass" type="password" autocomplete="current-password" required></div>'+
+      '<div id="login-error" role="alert" class="banner bad" style="display:none; margin-bottom:12px;"></div>'+
+      '<button class="btn block" type="submit" id="btn-login">Sign in</button>'+
+    '</form>';
+
+  const button = document.getElementById("btn-login");
+  document.getElementById("teacher-login").addEventListener("submit", async function(event){
+    event.preventDefault();
+    if (button.disabled) return;
+    const email = document.getElementById("login-email").value.trim();
+    const password = document.getElementById("login-pass").value;
+    const errBox = document.getElementById("login-error");
+    errBox.style.display = "none";
+    button.disabled = true;
+    button.textContent = "Signing in…";
+    try {
+      const { error } = await withRequestDeadline(() => sb.auth.signInWithPassword({ email, password }));
+      if (error) throw error;
+    } catch (error) {
+      errBox.style.display = "flex";
+      errBox.textContent = requestTimedOut(error) ? "Sign-in timed out. Try again." :
+        (error.message || "Could not sign in. Try again.");
+      button.disabled = false;
+      button.textContent = "Sign in";
+    }
+  });
+}
+
+function renderDashboard(body, user){
+  body.innerHTML =
+    '<div class="toolbar">'+
+      '<span class="muted">Signed in as '+escapeHtml(user.email || "teacher")+'</span>'+
+      '<button class="btn ghost small" id="btn-refresh">Refresh</button>'+
+      '<button class="btn ghost small" id="btn-signout">Sign out</button>'+
+    '</div>'+
+    '<div class="toolbar">'+
+      '<select id="filter-unit" aria-label="Filter by unit"><option value="">All units</option>'+
+        UNITS.map(function(u){ return '<option value="'+u.id+'">Unit '+u.number+': '+escapeHtml(u.theme)+'</option>'; }).join("")+
+      '</select>'+
+      '<span class="muted" id="result-count" aria-live="polite"></span>'+
+    '</div>'+
+    '<div id="teacher-list"></div>'+
+    '<div class="toolbar" style="margin-top:14px;">'+
+      '<button class="btn ghost small" id="btn-prev" disabled>Previous</button>'+
+      '<button class="btn ghost small" id="btn-next" disabled>Next</button>'+
+    '</div>';
+
+  document.getElementById("btn-signout").addEventListener("click", signOutTeacher);
+  document.getElementById("btn-refresh").addEventListener("click", loadSubmissions);
+
+  var list = document.getElementById("teacher-list");
+  var countEl = document.getElementById("result-count");
+  var filterEl = document.getElementById("filter-unit");
+  var prev = document.getElementById("btn-prev");
+  var next = document.getElementById("btn-next");
+  var pageSize = 50;
+  var page = 0;
+  let loading;
+  filterEl.addEventListener("change", function(){ page = 0; loadSubmissions(); });
+  prev.addEventListener("click", function(){ page--; loadSubmissions(); });
+  next.addEventListener("click", function(){ page++; loadSubmissions(); });
+
+  loadSubmissions();
+  return () => loading?.abort();
+
+  async function loadSubmissions(){
+    loading?.abort();
+    const controller = new AbortController();
+    loading = controller;
+    var start = page * pageSize;
+    list.innerHTML = '<div class="banner neutral" role="status"><strong>Loading submissions…</strong></div>';
+    countEl.textContent = "";
+    prev.disabled = next.disabled = true;
+
+    function isCurrentRequest(){
+      return !controller.signal.aborted && list.isConnected;
+    }
+
+    var query = sb.from("submissions").select("full_name,email,class_name,unit_number,word,submitted_at,prompts,answers");
+    if (filterEl.value) query = query.eq("unit_id", filterEl.value);
+    try {
+      // Request one extra row to find the next page without a count query.
+      const { data, error } = await withRequestDeadline(signal =>
+        query.order("submitted_at", { ascending:false }).order("id", { ascending:false })
+          .range(start, start + pageSize).abortSignal(signal), controller.signal);
+      if (!isCurrentRequest()) return;
+      if (error) throw error;
+      let rows = data || [];
+      next.disabled = rows.length <= pageSize;
+      prev.disabled = page === 0;
+      rows = rows.slice(0, pageSize);
+      if (rows.length) countEl.textContent = "Showing " + (start + 1) + "–" + (start + rows.length);
+      renderList(rows);
+    } catch (error) {
+      if (!isCurrentRequest()) return;
+      prev.disabled = page === 0;
+      const title = requestTimedOut(error) ? "Loading submissions timed out" : "Could not load submissions";
+      list.innerHTML = '<div class="banner bad" role="alert"><div><strong>'+title+'</strong>Use Refresh to try again.</div></div>';
+    }
+  }
+
+  function renderList(rows){
+    if (!rows.length){
+      list.innerHTML = '<div class="banner neutral"><strong>No submissions on this page</strong></div>';
+      return;
+    }
+    var trs = rows.map(function(r, i){
+      return (
+        '<tr class="data-row" data-i="'+i+'" tabindex="0">'+
+          '<td>'+escapeHtml(r.full_name||"")+'</td>'+
+          '<td>'+escapeHtml(r.email||"")+'</td>'+
+          '<td>'+escapeHtml(r.class_name||"")+'</td>'+
+          '<td>U'+escapeHtml(r.unit_number)+' &middot; '+escapeHtml(r.word||"")+'</td>'+
+          '<td>'+escapeHtml(formatDateTime(r.submitted_at))+'</td>'+
+        '</tr>'
+      );
+    }).join("");
+    list.innerHTML =
+      '<div class="table-wrap"><table class="log-table">'+
+        '<thead><tr><th>Name</th><th>Email</th><th>Class</th><th>Word</th><th>Submitted</th></tr></thead>'+
+        '<tbody>'+trs+'</tbody>'+
+      '</table></div>';
+
+    list.querySelectorAll(".data-row").forEach(function(tr){
+      tr.addEventListener("click", function(){ toggleExpand(tr, rows[Number(tr.getAttribute("data-i"))]); });
+      tr.addEventListener("keydown", function(e){
+        if (e.key==="Enter" || e.key===" "){ e.preventDefault(); toggleExpand(tr, rows[Number(tr.getAttribute("data-i"))]); }
+      });
+    });
+  }
+
+  function toggleExpand(tr, data){
+    var next = tr.nextElementSibling;
+    if (next && next.classList.contains("expand-row")){ next.remove(); return; }
+    list.querySelectorAll(".expand-row").forEach(function(r){ r.remove(); });
+    var prompts = Array.isArray(data.prompts) ? data.prompts : [];
+    var answers = Array.isArray(data.answers) ? data.answers : [];
+    var answersHtml = prompts.map(function(p, i){
+      return '<div class="answer-item"><div class="q">'+escapeHtml(p)+'</div><div class="a">'+escapeHtml(answers[i]||"")+'</div></div>';
+    }).join("");
+    var tr2 = document.createElement("tr");
+    tr2.className = "expand-row";
+    tr2.innerHTML = '<td colspan="5">'+answersHtml+'</td>';
+    tr.parentNode.insertBefore(tr2, tr.nextSibling);
+  }
+}
