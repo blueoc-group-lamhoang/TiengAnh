@@ -40,9 +40,9 @@ Barron's Essential Words for the IELTS. Học viên đăng nhập để làm bà
 1. Vào **Authentication → Providers**, đảm bảo **Email** đang bật.
 2. Vào **Authentication → Users → Add user** → điền email/mật khẩu cho giáo viên →
    **tick "Auto Confirm User"** (để khỏi phải xác nhận email) → **Create user**.
-3. Sao chép UID của tài khoản giáo viên đã xác nhận. Trong **Table Editor**, mở
-   `teacher_accounts` rồi thêm một hàng với UID đó ở cột `user_id`. Lặp lại cho
-   từng tài khoản được cấp quyền xem bài nộp.
+3. Để cấp quyền cho giáo viên đầu tiên, sao chép UID của tài khoản đã xác nhận.
+   Trong **Table Editor**, mở `teacher_accounts` và thêm một hàng với UID đó ở
+   cột `user_id`. Sau đó giáo viên có thể cấp quyền cho người khác từ web.
 
 ## 4. Lấy config và gắn vào app
 
@@ -117,6 +117,18 @@ git push
   và hỗ trợ lọc theo lớp tại thời điểm nộp.
 - **Edit profile** dùng để cập nhật tên hoặc lớp. Các bài nộp cũ dưới dạng khách
   vẫn hiện với giáo viên và không được tự động gán vào tài khoản theo email.
+
+### Quản lý giáo viên và lớp
+
+- **Teacher → Teachers** nhận email của tài khoản đã xác nhận. Chọn **Grant Teacher
+  access** để cấp quyền. Giáo viên mới có thể vào trang Teacher bằng tài khoản đó.
+  Quyền cấp được kiểm tra trên Supabase và lưu người đã cấp.
+- **Teacher → Classes** cho phép tạo, đổi tên, lưu trữ hoặc khôi phục lớp. Chọn
+  **View students** để xem tên và email của học sinh đã lưu hồ sơ trong lớp.
+  Các giáo viên đã được duyệt dùng chung danh sách lớp.
+- Lớp đang hoạt động xuất hiện trong form đăng ký và hồ sơ. Đổi tên lớp cập nhật
+  tên trên hồ sơ, còn bài nộp giữ tên lớp tại thời điểm nộp. Lớp đã lưu trữ giữ
+  danh sách học sinh và lịch sử bài nộp.
 
 ### Tạo và giao bài trong Teacher
 

@@ -29,6 +29,8 @@ create index if not exists submissions_unit_date_id_idx on public.submissions (u
 create table if not exists public.teacher_accounts (
   user_id uuid primary key references auth.users(id) on delete cascade
 );
+alter table public.teacher_accounts add column if not exists granted_by uuid references auth.users(id) on delete set null;
+alter table public.teacher_accounts add column if not exists granted_at timestamptz not null default statement_timestamp();
 
 alter table public.teacher_accounts enable row level security;
 revoke all on public.teacher_accounts from public, anon, authenticated;
@@ -43,12 +45,43 @@ create schema if not exists portal_private;
 revoke all on schema portal_private from public, anon, authenticated;
 grant usage on schema portal_private to anon, authenticated;
 
+create table if not exists portal_private.classes (
+  id uuid primary key default gen_random_uuid(),
+  name text not null check (char_length(btrim(name)) between 1 and 200 and name ~ '[^[:space:]]'),
+  archived boolean not null default false,
+  revision integer not null default 1
+);
+create unique index if not exists classes_name_idx on portal_private.classes (lower(name));
+revoke all on portal_private.classes from public, anon, authenticated;
+
+-- Stable IDs keep renamed or archived starter classes from being recreated when reapplying the schema.
+insert into portal_private.classes (id, name) values
+  ('85fec801-a500-4f05-b396-24676b06c3a1', 'IELTS Foundation – Mon/Wed'),
+  ('85fec801-a500-4f05-b396-24676b06c3a2', 'IELTS Intermediate – Tue/Thu'),
+  ('85fec801-a500-4f05-b396-24676b06c3a3', 'IELTS Advanced – Weekend'),
+  ('85fec801-a500-4f05-b396-24676b06c3a4', 'Business English Club')
+on conflict do nothing;
+
 create table if not exists public.student_profiles (
   user_id uuid primary key references auth.users(id) on delete cascade,
   full_name text not null check (char_length(btrim(full_name)) between 1 and 200),
   class_name text not null check (char_length(btrim(class_name)) between 1 and 200),
   created_at timestamptz default statement_timestamp()
 );
+alter table public.student_profiles add column if not exists class_id uuid references portal_private.classes(id);
+create index if not exists student_profiles_class_idx on public.student_profiles (class_id, full_name, user_id);
+
+-- Preserve existing enrollments, including class names entered on older versions.
+insert into portal_private.classes (name)
+select distinct on (lower(btrim(class_name))) btrim(class_name)
+from public.student_profiles
+where class_id is null and class_name ~ '[^[:space:]]'
+order by lower(btrim(class_name)), btrim(class_name)
+on conflict do nothing;
+
+update public.student_profiles p set class_id = c.id, class_name = c.name
+from portal_private.classes c
+where p.class_id is null and lower(btrim(p.class_name)) = lower(c.name);
 
 alter table public.student_profiles enable row level security;
 revoke all on public.student_profiles from public, anon, authenticated;
@@ -59,7 +92,18 @@ create policy "students can read own profile"
   on public.student_profiles for select to authenticated using (user_id = (select auth.uid()));
 drop policy if exists "students can update own profile" on public.student_profiles;
 
-create or replace function public.save_my_student_profile(p_user_id uuid, p_full_name text, p_class_name text)
+create or replace function public.list_active_classes()
+returns jsonb
+language sql stable security definer
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name) order by name, id), '[]'::jsonb)
+  from portal_private.classes where not archived;
+$$;
+revoke all on function public.list_active_classes() from public, anon, authenticated;
+grant execute on function public.list_active_classes() to anon, authenticated;
+
+create or replace function public.save_my_student_class_profile(p_user_id uuid, p_full_name text, p_class_id uuid)
 returns jsonb
 language plpgsql security definer
 set search_path = ''
@@ -67,20 +111,38 @@ as $$
 declare
   student uuid := auth.uid();
   clean_name text := btrim(coalesce(p_full_name, ''));
-  clean_class text := btrim(coalesce(p_class_name, ''));
+  classroom portal_private.classes%rowtype;
 begin
   if student is null or student is distinct from p_user_id then
     raise exception using errcode = '42501', message = 'Sign in to save your profile';
   end if;
-  if char_length(clean_name) not between 1 and 200 or clean_name !~ '[^[:space:]]'
-     or char_length(clean_class) not between 1 and 200 or clean_class !~ '[^[:space:]]' then
-    raise exception using errcode = '22023', message = 'Enter a valid name and class';
+  if char_length(clean_name) not between 1 and 200 or clean_name !~ '[^[:space:]]' then
+    raise exception using errcode = '22023', message = 'Enter a valid name';
   end if;
-  insert into public.student_profiles (user_id, full_name, class_name)
-  values (student, clean_name, clean_class)
-  on conflict (user_id) do update set full_name = excluded.full_name, class_name = excluded.class_name;
-  return jsonb_build_object('full_name', clean_name, 'class_name', clean_class);
+  select * into classroom from portal_private.classes where id = p_class_id for share;
+  if not found or (classroom.archived and not exists (
+      select 1 from public.student_profiles where user_id = student and class_id = classroom.id)) then
+    raise exception using errcode = 'P0002', message = 'This class is unavailable. Choose an active class';
+  end if;
+  insert into public.student_profiles (user_id, full_name, class_id, class_name)
+  values (student, clean_name, classroom.id, classroom.name)
+  on conflict (user_id) do update set full_name = excluded.full_name,
+    class_id = excluded.class_id, class_name = excluded.class_name;
+  return jsonb_build_object('full_name', clean_name, 'class_id', classroom.id, 'class_name', classroom.name);
 end;
+$$;
+revoke all on function public.save_my_student_class_profile(uuid, text, uuid) from public, anon, authenticated;
+grant execute on function public.save_my_student_class_profile(uuid, text, uuid) to authenticated;
+
+-- Cached student clients still submit a class name. Resolve it to the same catalog.
+create or replace function public.save_my_student_profile(p_user_id uuid, p_full_name text, p_class_name text)
+returns jsonb
+language sql security definer
+set search_path = ''
+as $$
+  select public.save_my_student_class_profile(p_user_id, p_full_name, (
+    select id from portal_private.classes where lower(name) = lower(btrim(p_class_name))
+  ));
 $$;
 revoke all on function public.save_my_student_profile(uuid, text, text) from public, anon, authenticated;
 grant execute on function public.save_my_student_profile(uuid, text, text) to authenticated;
@@ -517,6 +579,124 @@ begin
 end;
 $$;
 revoke all on function portal_private.require_teacher() from public, anon, authenticated;
+
+create or replace function public.list_teachers()
+returns jsonb
+language plpgsql stable security definer
+set search_path = ''
+as $$
+begin
+  perform portal_private.require_teacher();
+  return coalesce((select jsonb_agg(jsonb_build_object('email', u.email) order by u.email)
+    from public.teacher_accounts t join auth.users u on u.id = t.user_id where u.deleted_at is null), '[]'::jsonb);
+end;
+$$;
+
+create or replace function public.grant_teacher(p_email text)
+returns boolean
+language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  grantor uuid := portal_private.require_teacher();
+  clean_email text := lower(btrim(coalesce(p_email, '')));
+  candidates uuid[];
+begin
+  if char_length(clean_email) not between 3 and 254
+     or clean_email !~ '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$' then
+    raise exception using errcode = '22023', message = 'Enter a valid email address';
+  end if;
+  select array(select id from auth.users where lower(email) = clean_email and email_confirmed_at is not null
+    and deleted_at is null and not coalesce(is_sso_user, false) limit 2) into candidates;
+  if cardinality(candidates) <> 1 then
+    raise exception using errcode = 'P0002', message = 'A unique account with a confirmed email was not found';
+  end if;
+  insert into public.teacher_accounts (user_id, granted_by)
+  values (candidates[1], grantor) on conflict (user_id) do nothing;
+  return found;
+end;
+$$;
+
+create or replace function public.list_teacher_classes()
+returns jsonb
+language plpgsql stable security definer
+set search_path = ''
+as $$
+begin
+  perform portal_private.require_teacher();
+  return coalesce((select jsonb_agg(to_jsonb(classroom) order by archived, name, id) from (
+    select c.id, c.name, c.archived, c.revision, count(u.id) as student_count
+    from portal_private.classes c left join public.student_profiles p on p.class_id = c.id
+    left join auth.users u on u.id = p.user_id and u.deleted_at is null
+    group by c.id
+  ) classroom), '[]'::jsonb);
+end;
+$$;
+
+create or replace function public.save_class(p_id uuid, p_name text, p_archived boolean, p_revision integer)
+returns integer
+language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  clean_name text := btrim(coalesce(p_name, ''));
+  classroom portal_private.classes%rowtype;
+begin
+  perform portal_private.require_teacher();
+  if p_id is null or p_archived is null or char_length(clean_name) not between 1 and 200
+     or clean_name !~ '[^[:space:]]' then
+    raise exception using errcode = '22023', message = 'Enter a valid class name';
+  end if;
+  if p_revision is null then
+    insert into portal_private.classes (id, name, archived) values (p_id, clean_name, p_archived)
+    on conflict (id) do nothing;
+    if found then return 1; end if;
+  end if;
+
+  select * into classroom from portal_private.classes where id = p_id for update;
+  if found and classroom.name = clean_name and classroom.archived = p_archived
+     and classroom.revision in (coalesce(p_revision, 0), coalesce(p_revision, 0) + 1) then
+    return classroom.revision;
+  end if;
+  if not found or classroom.revision is distinct from p_revision then
+    raise exception using errcode = '40001', message = 'This class changed. Refresh the list and try again';
+  end if;
+
+  update portal_private.classes set name = clean_name, archived = p_archived, revision = revision + 1
+  where id = p_id returning revision into classroom.revision;
+  if classroom.name <> clean_name then
+    update public.student_profiles set class_name = clean_name where class_id = p_id;
+  end if;
+  return classroom.revision;
+end;
+$$;
+
+create or replace function public.list_class_students(p_class_id uuid, p_offset integer default 0)
+returns jsonb
+language plpgsql stable security definer
+set search_path = ''
+as $$
+begin
+  perform portal_private.require_teacher();
+  return coalesce((select jsonb_agg(jsonb_build_object('full_name', full_name, 'email', email)
+    order by full_name, user_id)
+    from (select p.user_id, p.full_name, u.email from public.student_profiles p
+      join auth.users u on u.id = p.user_id
+      where p.class_id = p_class_id and u.deleted_at is null
+      order by p.full_name, p.user_id limit 51 offset greatest(0, coalesce(p_offset, 0))) roster), '[]'::jsonb);
+end;
+$$;
+
+revoke all on function public.list_teachers() from public, anon, authenticated;
+revoke all on function public.grant_teacher(text) from public, anon, authenticated;
+revoke all on function public.list_teacher_classes() from public, anon, authenticated;
+revoke all on function public.save_class(uuid, text, boolean, integer) from public, anon, authenticated;
+revoke all on function public.list_class_students(uuid, integer) from public, anon, authenticated;
+grant execute on function public.list_teachers() to authenticated;
+grant execute on function public.grant_teacher(text) to authenticated;
+grant execute on function public.list_teacher_classes() to authenticated;
+grant execute on function public.save_class(uuid, text, boolean, integer) to authenticated;
+grant execute on function public.list_class_students(uuid, integer) to authenticated;
 
 create or replace function public.list_my_exercises()
 returns jsonb

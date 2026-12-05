@@ -3,6 +3,7 @@ import { READING_LESSON } from "./reading-lesson.js";
 import { backend, requestTimedOut, withRequestDeadline } from "./backend.js";
 import { escapeHtml, formatDateTime } from "./ui.js";
 import { mountExerciseAdmin } from "./exercise-admin.js";
+import { mountClasses, mountTeachers } from "./teacher-directory.js";
 
 const sb = backend.client;
 const vietnamOffsetMs = 7 * 60 * 60 * 1000;
@@ -62,7 +63,7 @@ export function mountTeacher(app, isCurrentView){
         if (!isCurrentUser()) return;
         if (error) throw error;
         if (data) disposeDashboard = renderDashboard(body, user, isCurrentUser);
-        else showAccessMessage(body, "This account has not been approved for the teacher dashboard.");
+        else showAccessMessage(body, "This account has not been approved for the teacher dashboard.", checkAccess);
       } catch (error) {
         if (!isCurrentUser()) return;
         const message = requestTimedOut(error) ? "The access check timed out." : "Could not check teacher access.";
@@ -135,8 +136,10 @@ function renderDashboard(body, user, isCurrentUser){
     '<div class="toolbar">'+
       '<span class="muted">Signed in as '+escapeHtml(user.email || "teacher")+'</span>'+
       '<div class="exercise-actions">'+
-        '<button class="btn ghost small" id="btn-tab-submissions" aria-pressed="true">View Submissions</button>'+
-        '<button class="btn ghost small" id="btn-tab-admin" aria-pressed="false">Manage Exercises</button>'+
+        '<button class="btn ghost small" id="btn-tab-submissions" data-teacher-tab="teacher" aria-pressed="true">View Submissions</button>'+
+        '<button class="btn ghost small" id="btn-tab-admin" data-teacher-tab="admin" aria-pressed="false">Manage Exercises</button>'+
+        '<button class="btn ghost small" id="btn-tab-classes" data-teacher-tab="classes" aria-pressed="false">Classes</button>'+
+        '<button class="btn ghost small" id="btn-tab-teachers" data-teacher-tab="teachers" aria-pressed="false">Teachers</button>'+
         '<button class="btn ghost small" id="btn-signout">Sign out</button>'+
       '</div>'+
     '</div>'+
@@ -164,25 +167,27 @@ function renderDashboard(body, user, isCurrentUser){
         '<button class="btn ghost small" id="btn-next" disabled>Next</button>'+
       '</div>'+
     '</div>'+
-    '<div id="admin-view" hidden></div>';
+    '<div id="admin-view" hidden></div><div id="classes-view" hidden></div><div id="teachers-view" hidden></div>';
 
-  const submissionsView = body.querySelector("#teacher-view");
-  const adminView = body.querySelector("#admin-view");
-  const submissionsTab = body.querySelector("#btn-tab-submissions");
-  const adminTab = body.querySelector("#btn-tab-admin");
-  let disposeAdmin;
+  const tabs = Array.from(body.querySelectorAll("[data-teacher-tab]"), button => {
+    const name = button.dataset.teacherTab;
+    return { name, button, panel: body.querySelector("#" + name + "-view") };
+  });
+  const mounts = {
+    admin: panel => mountExerciseAdmin(panel, user, isCurrentUser),
+    classes: panel => mountClasses(panel, isCurrentUser),
+    teachers: panel => mountTeachers(panel, isCurrentUser)
+  };
+  const panelsMounted = new Map();
   body.querySelector("#btn-signout").addEventListener("click", signOutTeacher);
-  submissionsTab.addEventListener("click", () => switchTab(false));
-  adminTab.addEventListener("click", () => switchTab(true));
-
-  function switchTab(showAdmin) {
-    submissionsView.hidden = showAdmin;
-    adminView.hidden = !showAdmin;
-    submissionsTab.setAttribute("aria-pressed", String(!showAdmin));
-    adminTab.setAttribute("aria-pressed", String(showAdmin));
-    if (showAdmin) disposeAdmin ??= mountExerciseAdmin(adminView, user, isCurrentUser);
-    else loadSubmissions();
-  }
+  tabs.forEach(tab => tab.button.addEventListener("click", () => {
+    tabs.forEach(item => {
+      item.panel.hidden = item !== tab;
+      item.button.setAttribute("aria-pressed", String(item === tab));
+    });
+    if (tab.name === "teacher") loadSubmissions();
+    else if (!panelsMounted.has(tab.name)) panelsMounted.set(tab.name, mounts[tab.name](tab.panel));
+  }));
 
   var list = document.getElementById("teacher-list");
   var countEl = document.getElementById("result-count");
@@ -207,7 +212,7 @@ function renderDashboard(body, user, isCurrentUser){
   loadSubmissions();
   return () => {
     loading?.abort();
-    disposeAdmin?.();
+    panelsMounted.forEach(dispose => dispose());
   };
 
   async function loadSubmissions(){

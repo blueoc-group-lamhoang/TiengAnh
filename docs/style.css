@@ -127,6 +127,7 @@ table.log-table th{ color:var(--ink-soft); font-size:0.78rem; text-transform:upp
 .student-account{ max-width:460px; margin:24px auto; }
 .student-account form[hidden], .student-retry[hidden]{ display:none; }
 .student-retry{ margin:12px 0; }
+.directory-content{ margin-top:14px; }
 .expand-row td{ background:var(--surface-sunken); }
 .answer-item{ margin-bottom:8px; }
 .answer-item .q{ font-weight:700; font-size:0.85rem; }
