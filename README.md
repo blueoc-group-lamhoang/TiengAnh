@@ -1,8 +1,8 @@
 # UNI IELTS Exercise Portal
 
 Web app tĩnh (HTML/CSS/JS thuần, không framework) cho bài tập "Word to Sentence" theo
-Barron's Essential Words for the IELTS. Học viên không cần đăng nhập để làm bài và nộp
-log; chỉ giáo viên cần đăng nhập để xem trang Teacher.
+Barron's Essential Words for the IELTS. Học viên đăng nhập để làm bài và xem bài
+đã nộp. Giáo viên cần tài khoản đã được duyệt để quản lý bài và xem trang Teacher.
 
 - `docs/index.html`, `docs/style.css` — khung trang và giao diện.
 - `docs/config.js` — URL và publishable key của Supabase. `docs/backend.js` tạo kết nối
@@ -108,6 +108,16 @@ git commit -m "Update content"
 git push
 ```
 
+### Tài khoản và lịch sử học sinh
+
+- Chọn **Sign up**, nhập tên và lớp, rồi xác nhận email nếu được yêu cầu.
+  Khi đăng nhập, học sinh có thể mở lại link do giáo viên gửi và làm bài.
+- Bài đã mở từ link của giáo viên sẽ hiện trong **Exercises**. Dùng **Exercise
+  type** để lọc. **My Submissions** hiển thị bài đã nộp từ tài khoản hiện tại
+  và hỗ trợ lọc theo lớp tại thời điểm nộp.
+- **Edit profile** dùng để cập nhật tên hoặc lớp. Các bài nộp cũ dưới dạng khách
+  vẫn hiện với giáo viên và không được tự động gán vào tài khoản theo email.
+
 ### Tạo và giao bài trong Teacher
 
 Sau khi chạy bản mới của `supabase/schema.sql` và triển khai frontend, mở
@@ -150,9 +160,9 @@ Khi tạo bài mới, dùng `slug` riêng và thêm đáp án tương ứng vào
 - Bảng `submissions` có các cột: `full_name, email, class_name, unit_id, unit_number,
   unit_theme, word_slug, word, prompts (jsonb), answers (jsonb), submitted_at,
   created_at`.
-- Học viên có thể nộp bài qua API mà không cần đăng nhập. Supabase kiểm tra
-  dữ liệu và tự ghi thời điểm nộp. Dashboard cấp quyền đọc theo danh sách
-  `teacher_accounts`. Các thao tác quản trị dữ liệu thực hiện trong pgAdmin hoặc Supabase.
+- Supabase kiểm tra dữ liệu, tự ghi thời điểm nộp và gắn tài khoản khi học viên
+  đăng nhập. API cũ vẫn hỗ trợ các phiên khách. Quyền xem trong Teacher được
+  cấp qua `teacher_accounts`. Quản trị dữ liệu thực hiện trong pgAdmin hoặc Supabase.
 - Gói Supabase miễn phí đủ dùng cho quy mô một vài lớp học (500MB database, không giới
   hạn số lượt gọi API hợp lý). Dự án tạm dừng sau 7 ngày không hoạt động ở gói free —
   chỉ cần vào lại dashboard một lần là project chạy lại bình thường.

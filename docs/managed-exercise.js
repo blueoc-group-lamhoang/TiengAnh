@@ -4,20 +4,20 @@ import { mountResponseExercise } from "./listening.js";
 import { renderNotFound } from "./catalog.js";
 import { escapeHtml } from "./ui.js";
 
-export function mountManagedExercise(app, exercise, isCurrentView, preview = false) {
+export function mountManagedExercise(app, exercise, isCurrentView, preview = false, profile) {
   const { content, slug, title, revision, kind } = exercise;
   if (kind === "reading") {
     mountReading(app, { id: slug, title, revision, paragraphs: content.paragraphs, questions: content.questions },
-      isCurrentView, preview);
+      isCurrentView, preview, profile);
     return;
   }
   mountResponseExercise(app, {
     kind, slug, title, revision, type: kind === "writing" ? "writing" : content.mode,
     audioUrl: content.audioUrl, prompt: content.prompt, options: content.options
-  }, isCurrentView, preview);
+  }, isCurrentView, preview, profile);
 }
 
-export function openPublishedExercise(app, slug, isCurrentView) {
+export function openPublishedExercise(app, slug, isCurrentView, profile) {
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length > 100) {
     renderNotFound(app);
     return;
@@ -34,7 +34,7 @@ export function openPublishedExercise(app, slug, isCurrentView) {
     app.innerHTML = '<div class="banner neutral" role="status">Opening exercise…</div>';
     try {
       const { data, error } = await withRequestDeadline(signal =>
-        backend.client.rpc("get_published_exercise", { p_slug: slug }).abortSignal(signal), controller.signal);
+        backend.client.rpc("open_student_exercise", { p_slug: slug }).abortSignal(signal), controller.signal);
       if (!isCurrentView()) return;
       if (error) throw error;
       if (!data) {
@@ -42,7 +42,7 @@ export function openPublishedExercise(app, slug, isCurrentView) {
         return;
       }
       app.classList.toggle("reading-layout", data.kind === "reading");
-      mountManagedExercise(app, data, isCurrentView);
+      mountManagedExercise(app, data, isCurrentView, false, profile);
     } catch {
       if (!isCurrentView()) return;
       app.innerHTML = '<div class="banner bad" role="alert">Could not open this exercise.</div>' +

@@ -47,16 +47,16 @@ function renderListeningMedia(audioUrl, preview) {
     '<p class="muted" id="listening-audio-error" role="alert" hidden>The audio could not load. Check your connection and reload to try again.</p>';
 }
 
-export function mountListening(app, exerciseSlug, isCurrentView) {
+export function mountListening(app, exerciseSlug, isCurrentView, profile) {
   const exercise = LISTENING_EXERCISES.find(e => e.slug === exerciseSlug);
-  if (exercise) mountResponseExercise(app, exercise, isCurrentView);
+  if (exercise) mountResponseExercise(app, exercise, isCurrentView, false, profile);
 }
 
-export function mountResponseExercise(app, exercise, isCurrentView, preview = false) {
+export function mountResponseExercise(app, exercise, isCurrentView, preview = false, profile) {
   const standaloneWriting = exercise.kind === "writing";
   const section = standaloneWriting ? "Writing" : "Listening";
   const draftKey = "uni-ielts:listening-draft:v1:" + exercise.slug +
-    (exercise.revision ? ":" + exercise.revision : "");
+    (exercise.revision ? ":" + exercise.revision : "") + (profile ? ":" + profile.userId : "");
   let canSaveDraft = true;
 
   const state = {
@@ -80,6 +80,12 @@ export function mountResponseExercise(app, exercise, isCurrentView, preview = fa
     state.resolvedClass = draft.resolvedClass;
     state.answer = draft.answer;
     state.submissionId = typeof draft.submissionId === "string" ? draft.submissionId : null;
+    state.step = "exercise";
+  }
+  if (profile) {
+    state.fullName = profile.full_name;
+    state.email = profile.email;
+    state.resolvedClass = profile.class_name;
     state.step = "exercise";
   }
 

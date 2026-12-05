@@ -43,6 +43,77 @@ create schema if not exists portal_private;
 revoke all on schema portal_private from public, anon, authenticated;
 grant usage on schema portal_private to anon, authenticated;
 
+create table if not exists public.student_profiles (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  full_name text not null check (char_length(btrim(full_name)) between 1 and 200),
+  class_name text not null check (char_length(btrim(class_name)) between 1 and 200),
+  created_at timestamptz default statement_timestamp()
+);
+
+alter table public.student_profiles enable row level security;
+revoke all on public.student_profiles from public, anon, authenticated;
+grant select on public.student_profiles to authenticated;
+
+drop policy if exists "students can read own profile" on public.student_profiles;
+create policy "students can read own profile"
+  on public.student_profiles for select to authenticated using (user_id = (select auth.uid()));
+drop policy if exists "students can update own profile" on public.student_profiles;
+
+create or replace function public.save_my_student_profile(p_user_id uuid, p_full_name text, p_class_name text)
+returns jsonb
+language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  student uuid := auth.uid();
+  clean_name text := btrim(coalesce(p_full_name, ''));
+  clean_class text := btrim(coalesce(p_class_name, ''));
+begin
+  if student is null or student is distinct from p_user_id then
+    raise exception using errcode = '42501', message = 'Sign in to save your profile';
+  end if;
+  if char_length(clean_name) not between 1 and 200 or clean_name !~ '[^[:space:]]'
+     or char_length(clean_class) not between 1 and 200 or clean_class !~ '[^[:space:]]' then
+    raise exception using errcode = '22023', message = 'Enter a valid name and class';
+  end if;
+  insert into public.student_profiles (user_id, full_name, class_name)
+  values (student, clean_name, clean_class)
+  on conflict (user_id) do update set full_name = excluded.full_name, class_name = excluded.class_name;
+  return jsonb_build_object('full_name', clean_name, 'class_name', clean_class);
+end;
+$$;
+revoke all on function public.save_my_student_profile(uuid, text, text) from public, anon, authenticated;
+grant execute on function public.save_my_student_profile(uuid, text, text) to authenticated;
+
+create or replace function portal_private.set_submission_identity()
+returns trigger
+language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  profile public.student_profiles%rowtype;
+begin
+  new.user_id := auth.uid();
+  if new.user_id is not null then
+    new.email := coalesce(auth.jwt()->>'email', new.email);
+    select * into profile from public.student_profiles where user_id = new.user_id;
+    if found then
+      new.full_name := profile.full_name;
+      new.class_name := profile.class_name;
+    end if;
+  end if;
+  return new;
+end;
+$$;
+revoke all on function portal_private.set_submission_identity() from public, anon, authenticated;
+
+alter table public.submissions add column if not exists user_id uuid references auth.users(id) on delete set null;
+create index if not exists submissions_student_history_idx on public.submissions (user_id, submitted_at desc, id desc)
+  where user_id is not null;
+drop trigger if exists set_submission_identity on public.submissions;
+create trigger set_submission_identity before insert on public.submissions
+  for each row execute function portal_private.set_submission_identity();
+
 create or replace function portal_private.valid_submission_lines(lines jsonb, min_length int, max_length int)
 returns boolean
 language sql immutable strict
@@ -143,6 +214,12 @@ create table if not exists public.reading_submissions (
 
 create index if not exists reading_submissions_lesson_date_idx
   on public.reading_submissions (lesson_id, submitted_at desc, id desc);
+alter table public.reading_submissions add column if not exists user_id uuid references auth.users(id) on delete set null;
+create index if not exists reading_submissions_student_history_idx on public.reading_submissions (user_id, submitted_at desc, id desc)
+  where user_id is not null;
+drop trigger if exists set_submission_identity on public.reading_submissions;
+create trigger set_submission_identity before insert on public.reading_submissions
+  for each row execute function portal_private.set_submission_identity();
 
 alter table public.reading_submissions enable row level security;
 revoke all on public.reading_submissions from public, anon, authenticated;
@@ -198,8 +275,9 @@ begin
 
   -- Retrying the same payload can return its result. An ID alone cannot retrieve another student's result.
   select * into saved from public.reading_submissions
-  where id = p_id and lesson_id = p_lesson_id and full_name = clean_name and email = clean_email
-    and class_name = clean_class and answers = p_answers;
+  where id = p_id and lesson_id = p_lesson_id and answers = p_answers
+    and user_id is not distinct from auth.uid()
+    and (user_id is not null or (full_name = clean_name and email = clean_email and class_name = clean_class));
   if not found then
     raise exception using errcode = '23505', message = 'Reading submission ID already in use';
   end if;
@@ -224,9 +302,15 @@ create table if not exists public.listening_submissions (
 );
 
 alter table public.listening_submissions add column if not exists score smallint check (score between 0 and 1);
+alter table public.listening_submissions add column if not exists user_id uuid references auth.users(id) on delete set null;
 
 create index if not exists listening_submissions_submitted_at_idx on public.listening_submissions (submitted_at desc, id desc);
 create index if not exists listening_submissions_exercise_slug_idx on public.listening_submissions (exercise_slug, submitted_at desc);
+create index if not exists listening_submissions_student_history_idx on public.listening_submissions (user_id, submitted_at desc, id desc)
+  where user_id is not null;
+drop trigger if exists set_submission_identity on public.listening_submissions;
+create trigger set_submission_identity before insert on public.listening_submissions
+  for each row execute function portal_private.set_submission_identity();
 
 alter table public.listening_submissions enable row level security;
 revoke all on public.listening_submissions from public, anon, authenticated;
@@ -305,8 +389,9 @@ begin
   on conflict (id) do nothing;
 
   select * into saved from public.listening_submissions
-  where id = p_id and exercise_slug = p_exercise_slug and full_name = clean_name
-    and email = clean_email and class_name = clean_class and answer = clean_answer;
+  where id = p_id and exercise_slug = p_exercise_slug and answer = clean_answer
+    and user_id is not distinct from auth.uid()
+    and (user_id is not null or (full_name = clean_name and email = clean_email and class_name = clean_class));
   if not found then
     raise exception using errcode = '23505', message = 'Listening submission ID already in use';
   end if;
@@ -547,6 +632,12 @@ create table if not exists public.exercise_submissions (
 );
 create index if not exists exercise_submissions_teacher_date_idx
   on public.exercise_submissions (teacher_id, kind, submitted_at desc, id desc);
+alter table public.exercise_submissions add column if not exists user_id uuid references auth.users(id) on delete set null;
+create index if not exists exercise_submissions_student_history_idx on public.exercise_submissions (user_id, submitted_at desc, id desc)
+  where user_id is not null;
+drop trigger if exists set_submission_identity on public.exercise_submissions;
+create trigger set_submission_identity before insert on public.exercise_submissions
+  for each row execute function portal_private.set_submission_identity();
 
 alter table public.exercise_submissions enable row level security;
 revoke all on public.exercise_submissions from public, anon, authenticated;
@@ -642,9 +733,10 @@ begin
     on conflict (id) do nothing;
     select * into saved from public.exercise_submissions where id = p_id;
   end if;
-  if saved.exercise_slug is distinct from p_slug or saved.revision is distinct from p_revision
-     or saved.full_name is distinct from clean_name or saved.email is distinct from clean_email
-     or saved.class_name is distinct from clean_class or saved.submitted_answers is distinct from p_answers then
+  if saved.id is null or saved.exercise_slug is distinct from p_slug or saved.revision is distinct from p_revision
+     or saved.user_id is distinct from auth.uid() or saved.submitted_answers is distinct from p_answers
+     or (saved.user_id is null and (saved.full_name is distinct from clean_name or saved.email is distinct from clean_email
+       or saved.class_name is distinct from clean_class)) then
     raise exception using errcode = '23505', message = 'Submission ID already in use';
   end if;
   return saved.result;
@@ -677,36 +769,85 @@ create policy "approved teachers upload their exercise audio"
     and exists (select 1 from public.teacher_accounts where user_id = (select auth.uid()))
   );
 
--- Student profiles
-create table if not exists public.student_profiles (
-  user_id uuid primary key references auth.users(id) on delete cascade,
-  full_name text not null check (char_length(btrim(full_name)) between 1 and 200),
-  class_name text not null check (char_length(btrim(class_name)) between 1 and 200),
-  created_at timestamptz default statement_timestamp()
+-- Save shared exercises to a student's dashboard after they open a valid link.
+create table if not exists portal_private.student_exercises (
+  student_id uuid not null references auth.users(id) on delete cascade,
+  exercise_slug text not null references portal_private.exercises(slug) on delete cascade,
+  opened_at timestamptz not null default statement_timestamp(),
+  primary key (student_id, exercise_slug)
 );
+revoke all on portal_private.student_exercises from public, anon, authenticated;
 
-alter table public.student_profiles enable row level security;
-revoke all on public.student_profiles from public, anon, authenticated;
-grant select, update on public.student_profiles to authenticated;
+create or replace function public.open_student_exercise(p_slug text)
+returns jsonb
+language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  student uuid := auth.uid();
+  exercise jsonb;
+begin
+  if student is null then
+    raise exception using errcode = '42501', message = 'Sign in to open this exercise';
+  end if;
+  exercise := public.get_published_exercise(p_slug);
+  if exercise is not null then
+    insert into portal_private.student_exercises (student_id, exercise_slug)
+    values (student, p_slug) on conflict do nothing;
+  end if;
+  return exercise;
+end;
+$$;
 
-drop policy if exists "students can read own profile" on public.student_profiles;
-create policy "students can read own profile"
-  on public.student_profiles for select to authenticated
-  using (user_id = (select auth.uid()));
+create or replace function public.list_student_exercises()
+returns jsonb
+language sql stable security definer
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('slug', e.slug, 'kind', e.kind, 'title', e.title)
+    order by s.opened_at desc, e.slug), '[]'::jsonb)
+  from portal_private.student_exercises s join portal_private.exercises e on e.slug = s.exercise_slug
+  where s.student_id = (select auth.uid()) and e.published and e.deleted_at is null;
+$$;
 
-drop policy if exists "students can update own profile" on public.student_profiles;
-create policy "students can update own profile"
-  on public.student_profiles for update to authenticated
-  using (user_id = (select auth.uid()))
-  with check (user_id = (select auth.uid()));
+create or replace function public.list_my_submissions(p_class text default null, p_offset integer default 0)
+returns jsonb
+language sql stable security definer
+set search_path = ''
+as $$
+  with student as (select auth.uid() as id),
+  logs as (
+    select s.id, 'vocabulary' as kind, s.word as title, s.class_name, s.submitted_at,
+      null::integer as score, null::integer as total, jsonb_build_object('prompts', s.prompts, 'answers', s.answers) as detail
+    from public.submissions s join student on s.user_id = student.id
+    union all
+    select s.id, 'reading', s.lesson_title, s.class_name, s.submitted_at, s.score, s.total, to_jsonb(s.answers)
+    from public.reading_submissions s join student on s.user_id = student.id
+    union all
+    select s.id, 'listening', s.word, s.class_name, s.submitted_at, s.score,
+      case when s.score is not null then 1 end, jsonb_build_array(jsonb_build_object('answer', s.answer))
+    from public.listening_submissions s join student on s.user_id = student.id
+    union all
+    select s.id, s.kind, s.exercise_title, s.class_name, s.submitted_at, s.score, s.total, s.responses
+    from public.exercise_submissions s join student on s.user_id = student.id
+  ),
+  page as (
+    select * from logs where p_class is null or class_name = p_class
+    order by submitted_at desc, id desc, kind
+    limit 21 offset greatest(0, coalesce(p_offset, 0))
+  )
+  select jsonb_build_object(
+    'classes', coalesce((select jsonb_agg(distinct class_name order by class_name) from logs), '[]'::jsonb),
+    'rows', coalesce((select jsonb_agg(to_jsonb(page) order by submitted_at desc, id desc, kind) from page), '[]'::jsonb)
+  );
+$$;
 
--- Update listening_submissions to reference student_profiles
-alter table public.listening_submissions add column if not exists user_id uuid references auth.users(id) on delete set null;
-create index if not exists listening_submissions_user_id_idx on public.listening_submissions(user_id);
-
--- Update submissions to reference student_profiles
-alter table public.submissions add column if not exists user_id uuid references auth.users(id) on delete set null;
-create index if not exists submissions_user_id_idx on public.submissions(user_id);
+revoke all on function public.open_student_exercise(text) from public, anon, authenticated;
+revoke all on function public.list_student_exercises() from public, anon, authenticated;
+revoke all on function public.list_my_submissions(text, integer) from public, anon, authenticated;
+grant execute on function public.open_student_exercise(text) to authenticated;
+grant execute on function public.list_student_exercises() to authenticated;
+grant execute on function public.list_my_submissions(text, integer) to authenticated;
 
 notify pgrst, 'reload schema';
 commit;

@@ -1,150 +1,156 @@
-import { UNITS, LISTENING_EXERCISES, CLASS_OPTIONS } from "./exercises.js";
 import { backend, withRequestDeadline } from "./backend.js";
-import { escapeHtml } from "./ui.js";
+import { renderExerciseCards } from "./catalog.js";
+import { escapeHtml, formatDateTime } from "./ui.js";
 
-const sb = backend.client;
+const skillNames = { vocabulary: "Word to Sentence", reading: "Reading", writing: "Writing", listening: "Listening" };
+const pageSize = 20;
 
-export function mountStudentDashboard(app, user, onLogout) {
-  if (!sb || !user) return;
-
+export function mountStudentDashboard(app, profile, onSignOut, isCurrentView) {
+  const controller = new AbortController();
+  let historyController;
+  let sharedExercises = [];
+  let page = 0;
+  let className = "";
   app.innerHTML = `
-    <div class="toolbar">
-      <span class="muted">Logged in as <strong>${escapeHtml(user.email)}</strong></span>
-      <button class="btn ghost small" id="btn-logout">Sign out</button>
+    <header class="hero"><h1>IELTS exercises</h1><p>${escapeHtml(profile.full_name)} · ${escapeHtml(profile.class_name)}</p></header>
+    <div class="toolbar exercise-actions">
+      <button type="button" class="btn ghost small" data-panel="exercises" aria-pressed="true">Exercises</button>
+      <button type="button" class="btn ghost small" data-panel="history" aria-pressed="false">My Submissions</button>
+      <a href="#profile" class="btn ghost small">Edit profile</a>
+      <button type="button" class="btn ghost small" id="btn-logout">Sign out</button>
     </div>
-    <div class="toolbar">
-      <select id="filter-type" aria-label="Exercise type">
-        <option value="">All Exercises</option>
-        <option value="vocabulary">Word to Sentence</option>
-        <option value="reading">Reading</option>
-        <option value="listening">Listening</option>
-      </select>
-      <select id="filter-class" aria-label="Filter by class">
-        <option value="">My Class: ${escapeHtml((user.user_metadata?.class_name || 'All'))}</option>
-      </select>
-    </div>
-    <div style="display:flex; gap:10px; margin-bottom:20px; border-bottom:1px solid var(--border);">
-      <button class="tab-btn" data-tab="exercises" style="padding:12px; border:none; background:none; cursor:pointer; font-weight:600; color:var(--accent); border-bottom:2px solid var(--accent);">Exercises</button>
-      <button class="tab-btn" data-tab="history" style="padding:12px; border:none; background:none; cursor:pointer; font-weight:600; color:var(--ink-soft);">My Submissions</button>
-    </div>
-    <div id="tab-exercises" class="tab-content"></div>
-    <div id="tab-history" class="tab-content" style="display:none;"></div>
-  `;
+    <div class="banner bad exercise-notice" id="signout-error" role="alert" hidden></div>
+    <section id="tab-exercises">
+      <div class="toolbar">
+        <label for="filter-type">Exercise type</label>
+        <select id="filter-type"><option value="">All exercises</option>${Object.entries(skillNames).map(([value, label]) =>
+          `<option value="${value}">${label}</option>`).join("")}</select>
+      </div>
+      <p id="exercise-load-status" class="muted" role="status">Loading shared exercises…</p>
+      <button type="button" id="retry-shared" class="btn ghost small student-retry" hidden>Retry shared exercises</button>
+      <div id="student-exercises"></div>
+    </section>
+    <section id="tab-history" hidden>
+      <div class="toolbar"><label for="filter-class">Class</label>
+        <select id="filter-class"><option value="">All classes</option></select>
+        <button type="button" class="btn ghost small" id="reload-history">Refresh</button></div>
+      <div id="student-history" aria-live="polite"></div>
+      <div class="toolbar student-retry">
+        <button type="button" class="btn ghost small" id="history-prev" disabled>Previous</button>
+        <button type="button" class="btn ghost small" id="history-next" disabled>Next</button>
+      </div>
+    </section>`;
 
-  document.getElementById("btn-logout").addEventListener("click", () => {
-    sb.auth.signOut({ scope: "local" });
-    location.reload();
+  const find = id => app.querySelector("#" + id);
+  const filterType = find("filter-type");
+  const filterClass = find("filter-class");
+  const exercises = find("student-exercises");
+  const history = find("student-history");
+  const shareStatus = find("exercise-load-status");
+  const retryShared = find("retry-shared");
+  const prev = find("history-prev");
+  const next = find("history-next");
+  const panels = app.querySelectorAll("[data-panel]");
+
+  find("btn-logout").addEventListener("click", event => onSignOut(event.currentTarget, find("signout-error")));
+  panels.forEach(button => button.addEventListener("click", () => {
+    const showHistory = button.dataset.panel === "history";
+    find("tab-exercises").hidden = showHistory;
+    find("tab-history").hidden = !showHistory;
+    panels.forEach(panel => panel.setAttribute("aria-pressed", String(panel === button)));
+    if (showHistory) loadHistory();
+  }));
+  filterType.addEventListener("change", showCards);
+  filterClass.addEventListener("change", () => {
+    className = filterClass.value;
+    page = 0;
+    loadHistory();
   });
+  find("reload-history").addEventListener("click", loadHistory);
+  retryShared.addEventListener("click", loadShared);
+  prev.addEventListener("click", () => { page--; loadHistory(); });
+  next.addEventListener("click", () => { page++; loadHistory(); });
+  showCards();
+  loadShared();
 
-  renderExercisesTab(app.querySelector("#tab-exercises"), user);
-  renderHistoryTab(app.querySelector("#tab-history"), user);
+  return () => {
+    controller.abort();
+    historyController?.abort();
+  };
 
-  app.querySelectorAll(".tab-btn").forEach(btn => {
-    btn.addEventListener("click", () => {
-      const tab = btn.dataset.tab;
-      app.querySelectorAll(".tab-content").forEach(el => el.style.display = "none");
-      app.querySelector(`#tab-${tab}`).style.display = "block";
-      app.querySelectorAll(".tab-btn").forEach(b => {
-        b.style.color = b === btn ? "var(--accent)" : "var(--ink-soft)";
-        b.style.borderBottom = b === btn ? "2px solid var(--accent)" : "none";
-      });
-    });
-  });
-}
+  function showCards() {
+    renderExerciseCards(exercises, filterType.value, sharedExercises);
+  }
 
-function renderExercisesTab(container, user) {
-  const vocabCards = UNITS.map(u => `
-    <div class="card unit-card" onclick="location.hash='#unit-${u.id}'" style="cursor:pointer;">
-      <div class="unit-kicker">Barron's Essential Words</div>
-      <h3>Unit ${u.number}: ${escapeHtml(u.theme)}</h3>
-      <div class="muted">${u.words.length} words</div>
-    </div>
-  `).join("");
-
-  const listeningCards = LISTENING_EXERCISES.map(e => `
-    <div class="card unit-card" onclick="location.hash='#listening-${e.slug}'" style="cursor:pointer;">
-      <div class="unit-kicker">Listening</div>
-      <h3>${escapeHtml(e.title)}</h3>
-      <div class="muted">${e.type}</div>
-    </div>
-  `).join("");
-
-  container.innerHTML = `
-    <div class="grid">
-      ${vocabCards}
-      ${listeningCards}
-    </div>
-  `;
-}
-
-function renderHistoryTab(container, user) {
-  container.innerHTML = '<div class="banner neutral"><strong>Loading submissions...</strong></div>';
-  loadSubmissions(container, user);
-}
-
-async function loadSubmissions(container, user) {
-  if (!sb) return;
-  try {
-    const { data, error } = await withRequestDeadline(signal =>
-      sb.from("listening_submissions")
-        .select("*")
-        .eq("user_id", user.id)
-        .order("submitted_at", { ascending: false })
-        .abortSignal(signal)
-    );
-
-    if (error) throw error;
-
-    if (!data || data.length === 0) {
-      container.innerHTML = '<div class="banner neutral"><div><strong>No submissions yet</strong>Start an exercise to see your history.</div></div>';
-      return;
+  async function loadShared() {
+    shareStatus.textContent = "Loading shared exercises…";
+    retryShared.hidden = true;
+    try {
+      const { data, error } = await withRequestDeadline(signal =>
+        backend.client.rpc("list_student_exercises").abortSignal(signal), controller.signal);
+      if (!isCurrentView()) return;
+      if (error) throw error;
+      sharedExercises = data;
+      shareStatus.textContent = sharedExercises.length ? "" : "Open a student link from your teacher to add it here.";
+      showCards();
+    } catch {
+      if (!isCurrentView()) return;
+      shareStatus.textContent = "Could not load shared exercises.";
+      retryShared.hidden = false;
     }
+  }
 
-    const rows = data.map(s => `
-      <tr>
-        <td>${escapeHtml(s.word || s.exercise_slug)}</td>
-        <td><small>${s.score !== null ? (s.score === 1 ? '✓ Correct' : '✗ Incorrect') : '—'}</small></td>
-        <td><small>${new Date(s.submitted_at).toLocaleString()}</small></td>
-        <td style="font-size:0.85rem;"><button class="btn ghost small" data-view="${s.id}">View</button></td>
-      </tr>
-    `).join("");
-
-    container.innerHTML = `
-      <table style="width:100%; border-collapse:collapse;">
-        <thead><tr><th style="text-align:left;padding:8px;border-bottom:1px solid var(--border);">Exercise</th><th style="text-align:left;padding:8px;border-bottom:1px solid var(--border);">Result</th><th style="text-align:left;padding:8px;border-bottom:1px solid var(--border);">Submitted</th><th style="padding:8px;border-bottom:1px solid var(--border);">Action</th></tr></thead>
-        <tbody>${rows}</tbody>
-      </table>
-    `;
-
-    container.querySelectorAll("[data-view]").forEach(btn => {
-      btn.addEventListener("click", () => {
-        const id = btn.dataset.view;
-        const sub = data.find(s => s.id === id);
-        showSubmissionDetail(container, sub);
-      });
-    });
-  } catch (error) {
-    container.innerHTML = '<div class="banner bad">Could not load submissions.</div>';
+  async function loadHistory() {
+    historyController?.abort();
+    const request = new AbortController();
+    historyController = request;
+    const active = () => isCurrentView() && !request.signal.aborted;
+    prev.disabled = next.disabled = true;
+    history.innerHTML = '<div class="banner neutral">Loading submissions…</div>';
+    try {
+      const { data, error } = await withRequestDeadline(signal => backend.client.rpc("list_my_submissions", {
+        p_class: className || null, p_offset: page * pageSize
+      }).abortSignal(signal), request.signal);
+      if (!active()) return;
+      if (error) throw error;
+      prev.disabled = page === 0;
+      next.disabled = data.rows.length <= pageSize;
+      filterClass.innerHTML = '<option value="">All classes</option>' +
+        data.classes.map(name => `<option value="${escapeHtml(name)}"${name === className ? " selected" : ""}>${escapeHtml(name)}</option>`).join("");
+      history.innerHTML = renderHistory(data.rows.slice(0, pageSize));
+    } catch {
+      if (!active()) return;
+      prev.disabled = page === 0;
+      history.innerHTML = '<div class="banner bad" role="alert">Could not load submissions. Select Refresh to try again.</div>';
+    }
   }
 }
 
-function showSubmissionDetail(container, sub) {
-  const detail = `
-    <div class="card" style="margin-top:20px;">
-      <h3>Submission Detail</h3>
-      <div style="margin-top:12px;">
-        <div><strong>Exercise:</strong> ${escapeHtml(sub.word)}</div>
-        <div><strong>Type:</strong> ${escapeHtml(sub.exercise_type)}</div>
-        <div><strong>Submitted:</strong> ${new Date(sub.submitted_at).toLocaleString()}</div>
-        ${sub.score !== null ? `<div><strong>Result:</strong> ${sub.score === 1 ? '✓ Correct' : '✗ Incorrect'}</div>` : ''}
-        <div><strong>Your Answer:</strong></div>
-        <div style="padding:10px; background:var(--surface-sunken); border-radius:8px; margin-top:8px; font-family:monospace; white-space:pre-wrap;">${escapeHtml(sub.answer)}</div>
-      </div>
-      <button class="btn secondary" id="btn-back" style="margin-top:14px;">Back</button>
-    </div>
-  `;
-  container.insertAdjacentHTML("beforeend", detail);
-  container.querySelector("#btn-back").addEventListener("click", () => {
-    container.querySelector(".card").remove();
-  });
+function renderHistory(rows) {
+  if (!rows.length) return '<div class="banner neutral">No submissions in this view yet.</div>';
+  return `
+    <div class="table-wrap"><table class="log-table">
+      <thead><tr><th>Exercise</th><th>Class</th><th>Result</th><th>Submitted</th><th>Answers</th></tr></thead>
+      <tbody>${rows.map(row => {
+        const result = row.score !== null ? row.score + "/" + row.total : row.kind === "vocabulary" ? "Submitted" : "Teacher review";
+        return `<tr><td>${escapeHtml(row.title)}<br><small>${escapeHtml(skillNames[row.kind])}</small></td>
+          <td>${escapeHtml(row.class_name)}</td><td>${escapeHtml(result)}</td>
+          <td>${escapeHtml(formatDateTime(row.submitted_at))}</td>
+          <td><details><summary>View</summary>${renderAnswers(row)}</details></td></tr>`;
+      }).join("")}</tbody>
+    </table></div>`;
+}
+
+function renderAnswers(row) {
+  let responses = row.detail;
+  if (row.kind === "vocabulary") {
+    responses = row.detail.answers.map((answer, index) => ({ prompt: row.detail.prompts[index], answer }));
+  }
+  return responses.map((response, index) => {
+    const answer = response && typeof response === "object" ? response.answer :
+      response === null ? null : "ABCD"[response - 1];
+    const prompt = response?.prompt || (row.kind === "reading" ? "Question " + (index + 1) : "Your answer");
+    return `<div class="answer-item"><div class="q">${escapeHtml(prompt)}</div>
+      <div class="a">${escapeHtml(answer ?? "Skipped")}</div></div>`;
+  }).join("");
 }

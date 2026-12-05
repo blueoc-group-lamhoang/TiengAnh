@@ -6,8 +6,8 @@ import { escapeHtml } from "./ui.js";
  * unit_number: number, unit_theme: string, word_slug: string, word: string, prompts: string[],
  * answers: string[]}} Submission */
 
-export function mountStudent(app, wordId, { unit, word }, isCurrentView){
-  const draftKey = "uni-ielts:word-draft:v1:" + wordId;
+export function mountStudent(app, wordId, { unit, word }, isCurrentView, profile){
+  const draftKey = "uni-ielts:word-draft:v1:" + wordId + (profile ? ":" + profile.userId : "");
   let canSaveDraft = true;
 
   var state = {
@@ -33,6 +33,12 @@ export function mountStudent(app, wordId, { unit, word }, isCurrentView){
     state.resolvedClass = draft.resolvedClass;
     state.answers = draft.answers;
     state.submissionId = typeof draft.submissionId === "string" ? draft.submissionId : null;
+    state.step = "exercise";
+  }
+  if (profile) {
+    state.fullName = profile.full_name;
+    state.email = profile.email;
+    state.resolvedClass = profile.class_name;
     state.step = "exercise";
   }
 

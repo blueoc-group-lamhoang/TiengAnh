@@ -1,10 +1,9 @@
 import { escapeHtml } from "./ui.js";
 import { UNITS, LISTENING_EXERCISES } from "./exercises.js";
-import { backend } from "./backend.js";
 import { READING_LESSON } from "./reading-lesson.js";
 
-export function renderHome(app){
-  var unitCards = UNITS.map(function(u){
+export function renderExerciseCards(app, kind, shared = []){
+  var unitCards = !kind || kind === "vocabulary" ? UNITS.map(function(u){
     var tags = u.words.slice(0,5).map(function(w){ return '<span class="tag">'+escapeHtml(w.word)+'</span>'; }).join("");
     return (
       '<div class="card unit-card">'+
@@ -15,9 +14,9 @@ export function renderHome(app){
         '<div class="card-footer"><a class="btn block" href="#unit-'+u.id+'">Open unit</a></div>'+
       '</div>'
     );
-  }).join("");
+  }).join("") : "";
 
-  var listeningCards = LISTENING_EXERCISES.map(function(e){
+  var listeningCards = !kind || kind === "listening" ? LISTENING_EXERCISES.map(function(e){
     return (
       '<div class="card listening-card">'+
         '<div class="unit-kicker">IELTS Listening</div>'+
@@ -26,22 +25,23 @@ export function renderHome(app){
         '<div class="card-footer"><a class="btn block" href="#listening-'+e.slug+'">Start Exercise</a></div>'+
       '</div>'
     );
-  }).join("");
+  }).join("") : "";
 
-  app.innerHTML =
-    (backend.problem ? '<div class="banner bad" role="status" style="margin-bottom:22px;"><div><strong>Online submissions are unavailable</strong>'+escapeHtml(backend.problem)+'</div></div>' : '')+
-    '<div class="hero">'+
-      '<h1>IELTS exercises</h1>'+
-      '<p>Choose a vocabulary unit, listening exercise, or open the Reading practice.</p>'+
-    '</div>'+
-    '<div class="grid">'+unitCards+
-      '<div class="card unit-card reading-card">'+
+  const readingCard = !kind || kind === "reading" ?
+      '<div class="card reading-card">'+
         '<div class="unit-kicker">IELTS Reading</div><h3>'+escapeHtml(READING_LESSON.title)+'</h3>'+
         '<div class="muted">1 passage &middot; '+READING_LESSON.questions.length+' multiple-choice questions</div>'+
         '<div class="card-footer"><a class="btn block" href="#reading-'+READING_LESSON.id+'">Open Reading</a></div>'+
-      '</div>'+
-      listeningCards+
-    '</div>';
+      '</div>' : "";
+  const sharedCards = shared.filter(exercise => !kind || exercise.kind === kind).map(exercise =>
+    '<div class="card"><div class="unit-kicker">IELTS '+escapeHtml(exercise.kind)+'</div>'+
+      '<h3>'+escapeHtml(exercise.title)+'</h3>'+
+      '<div class="card-footer"><a class="btn block" href="#exercise-'+escapeHtml(exercise.slug)+'">Open exercise</a></div></div>'
+  ).join("");
+
+  const cards = sharedCards + unitCards + readingCard + listeningCards;
+  app.innerHTML = cards ? '<div class="grid">'+cards+'</div>' :
+    '<div class="banner neutral">Open an exercise link from your teacher to see it here.</div>';
 }
 
 export function renderUnit(app, unit){

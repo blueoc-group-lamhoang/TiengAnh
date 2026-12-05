@@ -4,10 +4,15 @@ import { escapeHtml } from "./ui.js";
 
 const letters = "ABCD";
 
-export function mountReading(app, lesson, isCurrentView, preview = false) {
-  const draftKey = "uni-ielts:reading-draft:v1:" + lesson.id + (lesson.revision ? ":" + lesson.revision : "");
+export function mountReading(app, lesson, isCurrentView, preview = false, profile) {
+  const draftKey = "uni-ielts:reading-draft:v1:" + lesson.id + (lesson.revision ? ":" + lesson.revision : "") +
+    (profile ? ":" + profile.userId : "");
   const total = lesson.questions.length;
   let attempt = preview ? { answers: Array(total).fill(null) } : readDraft();
+  if (profile) {
+    attempt ??= { answers: Array(total).fill(null), id: null };
+    Object.assign(attempt, { fullName: profile.full_name, email: profile.email, className: profile.class_name });
+  }
   let hasDraft = Boolean(attempt);
 
   if (attempt) showExercise();
