@@ -5,8 +5,8 @@ Barron's Essential Words for the IELTS. Học viên không cần đăng nhập �
 log; chỉ giáo viên cần đăng nhập để xem trang Teacher.
 
 - `docs/index.html` — toàn bộ app (nội dung từ vựng, giao diện, logic).
-- `supabase/schema.sql` — script tạo bảng `submissions` + quy tắc bảo mật (RLS) trên
-  Supabase (Postgres thật — xem/sửa trực tiếp bằng pgAdmin4 được).
+- `supabase/schema.sql` — thiết lập bảng `submissions`, danh sách giáo viên và
+  quyền truy cập trên Supabase. Có thể chạy lại khi nâng cấp project hiện có.
 
 Đang host tĩnh trên GitHub Pages tại: https://tuoitantuong-ui.github.io/TiengAnh/
 
@@ -22,14 +22,17 @@ log; chỉ giáo viên cần đăng nhập để xem trang Teacher.
 1. Trong project vừa tạo, vào **SQL Editor** (menu bên trái) → **New query**.
 2. Mở file `supabase/schema.sql` trong thư mục này, copy toàn bộ nội dung, dán vào
    SQL Editor → bấm **Run**.
-3. Kiểm tra: vào **Table Editor**, sẽ thấy bảng `submissions` đã có đủ cột.
+3. Kiểm tra **Table Editor** để thấy hai bảng `submissions` và `teacher_accounts`.
+   Khi chạy trên project đang dùng, script giữ lại các bài đã nộp.
 
 ## 3. Bật đăng nhập cho giáo viên
 
 1. Vào **Authentication → Providers**, đảm bảo **Email** đang bật.
 2. Vào **Authentication → Users → Add user** → điền email/mật khẩu cho giáo viên →
    **tick "Auto Confirm User"** (để khỏi phải xác nhận email) → **Create user**.
-   Tạo thêm tài khoản nếu có nhiều giáo viên.
+3. Sao chép UID của tài khoản giáo viên đã xác nhận. Trong **Table Editor**, mở
+   `teacher_accounts` rồi thêm một hàng với UID đó ở cột `user_id`. Lặp lại cho
+   từng tài khoản được cấp quyền xem bài nộp.
 
 ## 4. Lấy config và gắn vào app
 
@@ -55,8 +58,10 @@ log; chỉ giáo viên cần đăng nhập để xem trang Teacher.
 
 - Mở https://tuoitantuong-ui.github.io/TiengAnh/ → chọn 1 từ → làm bài → Submit.
   Nếu cấu hình đúng, sẽ thấy "Log submitted".
-- Mở `.../#teacher` → đăng nhập bằng tài khoản tạo ở bước 3 → thấy danh sách bài nộp,
-  lọc theo unit, bấm vào một dòng để xem chi tiết câu trả lời.
+- Mở `.../#teacher` và đăng nhập bằng tài khoản đã được cấp quyền ở bước 3.
+  Lọc theo Unit, chuyển trang hoặc bấm vào một dòng để đọc chi tiết.
+- Câu đang viết được lưu trong tab hiện tại. Học viên có thể tải lại trang và
+  tiếp tục, hoặc bấm **Try again** nếu lần nộp trước gặp lỗi.
 
 ## 6. Xem/quản lý dữ liệu bằng pgAdmin4
 
@@ -85,9 +90,9 @@ git push
 - Bảng `submissions` có các cột: `full_name, email, class_name, unit_id, unit_number,
   unit_theme, word_slug, word, prompts (jsonb), answers (jsonb), submitted_at,
   created_at`.
-- Quy tắc bảo mật (`supabase/schema.sql`) cho phép **ai cũng tạo** (nộp bài) nhưng
-  **chỉ tài khoản đã đăng nhập** (giáo viên) mới đọc/sửa/xoá được — học viên không
-  thấy bài của nhau, kể cả khi họ tự gọi API.
+- Học viên có thể nộp bài qua API mà không cần đăng nhập. Supabase kiểm tra
+  dữ liệu và tự ghi thời điểm nộp. Dashboard cấp quyền đọc theo danh sách
+  `teacher_accounts`. Các thao tác quản trị dữ liệu thực hiện trong pgAdmin hoặc Supabase.
 - Gói Supabase miễn phí đủ dùng cho quy mô một vài lớp học (500MB database, không giới
   hạn số lượt gọi API hợp lý). Dự án tạm dừng sau 7 ngày không hoạt động ở gói free —
   chỉ cần vào lại dashboard một lần là project chạy lại bình thường.

@@ -156,8 +156,8 @@
   var CONFIG_IS_PLACEHOLDER = SUPABASE_URL === "YOUR_SUPABASE_URL";
 
   var sb = null;
-  if (!CONFIG_IS_PLACEHOLDER){
-    sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  if (!CONFIG_IS_PLACEHOLDER && window.supabase){
+    sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
   }
 
   // ---------- content data ----------
@@ -409,6 +409,7 @@
   // ---------- router ----------
   var app = document.getElementById("app");
   var authUnsub = null;
+  var viewVersion = 0;
 
   function stopAuthListener(){
     if (authUnsub){ try{ authUnsub.unsubscribe(); }catch(e){} authUnsub = null; }
@@ -423,6 +424,7 @@
   }
 
   function route(){
+    viewVersion++;
     var hash = (location.hash || "#home").slice(1);
     if (hash !== "teacher"){ stopAuthListener(); }
 
@@ -512,16 +514,47 @@
     var found = findWord(wordId);
     if (!found){ renderNotFound(); return; }
     var unit = found.unit, word = found.word;
+    var exerciseView = viewVersion;
+    var draftKey = "uni-ielts:word-draft:v1:" + wordId;
 
     var state = {
       step: "register",
       fullName: "",
       email: "",
-      className: CLASS_OPTIONS[0],
+      className: "",
       customClass: "",
       answers: word.prompts.map(function(){ return ""; }),
-      errors: {}
+      errors: {},
+      submissionId: null,
+      saveError: ""
     };
+
+    var draft = readDraft();
+    if (draft && draft.answers && draft.answers.length === word.prompts.length){
+      Object.assign(state, draft, { step:"exercise" });
+    }
+
+    function readDraft(){
+      try { return JSON.parse(sessionStorage.getItem(draftKey)); }
+      catch(e){ return null; }
+    }
+
+    function saveDraft(){
+      try {
+        sessionStorage.setItem(draftKey, JSON.stringify({
+          fullName:state.fullName, email:state.email, className:state.className,
+          customClass:state.customClass, resolvedClass:state.resolvedClass,
+          answers:state.answers, submissionId:state.submissionId
+        }));
+      } catch(e) { /* The exercise stays usable when storage is unavailable. */ }
+    }
+
+    function clearSubmittedDraft(id){
+      try {
+        var saved = readDraft();
+        if (saved && saved.submissionId === id) sessionStorage.removeItem(draftKey);
+      } catch(e) { /* A storage failure does not affect a submitted log. */ }
+    }
 
     function crumbs(){
       return '<div class="crumbs"><a href="#home">Barron’s</a><span>&rsaquo;</span>'+
@@ -530,6 +563,7 @@
     }
 
     function paint(){
+      if (exerciseView !== viewVersion) return;
       if (state.step === "register") paintRegister();
       else if (state.step === "exercise") paintExercise();
       else paintDone();
@@ -545,17 +579,17 @@
         '<div class="section-title" style="font-weight:700; font-size:0.85rem; text-transform:uppercase; letter-spacing:0.03em; color:var(--ink-soft);">Your exercise</div>'+
         '<div class="pill" style="margin-bottom:22px;">Barron’s Essential Words for the IELTS &mdash; Unit '+unit.number+': '+escapeHtml(unit.theme)+' &middot; <b>'+escapeHtml(word.word)+'</b></div>'+
         '<div class="field" id="f-name"><label for="in-name">Full name</label>'+
-          '<input id="in-name" type="text" placeholder="Your full name" value="'+escapeHtml(state.fullName)+'">'+
+          '<input id="in-name" type="text" maxlength="200" autocomplete="name" placeholder="Your full name" value="'+escapeHtml(state.fullName)+'">'+
           '<div class="error-msg">Please enter your full name.</div></div>'+
         '<div class="field" id="f-email"><label for="in-email">Email</label>'+
-          '<input id="in-email" type="email" placeholder="email@example.com" value="'+escapeHtml(state.email)+'">'+
+          '<input id="in-email" type="email" maxlength="200" autocomplete="email" placeholder="email@example.com" value="'+escapeHtml(state.email)+'">'+
           '<div class="error-msg">Please enter a valid email address.</div></div>'+
         '<div class="field" id="f-class"><label for="in-class">Class</label>'+
-          '<select id="in-class">'+
+          '<select id="in-class"><option value="">Choose your class</option>'+
             CLASS_OPTIONS.map(function(c){ return '<option value="'+escapeHtml(c)+'"'+(state.className===c?' selected':'')+'>'+escapeHtml(c)+'</option>'; }).join("")+
             '<option value="__other__"'+(state.className==="__other__"?' selected':'')+'>Other (type your class)</option>'+
           '</select>'+
-          (state.className==="__other__" ? '<input id="in-class-custom" type="text" placeholder="Your class name" value="'+escapeHtml(state.customClass)+'" style="margin-top:8px;">' : '')+
+          (state.className==="__other__" ? '<input id="in-class-custom" type="text" maxlength="200" aria-label="Class name" placeholder="Your class name" value="'+escapeHtml(state.customClass)+'" style="margin-top:8px;">' : '')+
           '<div class="error-msg">Please choose or enter your class.</div></div>'+
         '<button class="btn block" id="btn-start">Start</button>'+
         '<p class="muted" style="margin-top:14px; font-size:0.85rem;">Your log is sent to your teacher when you finish.</p>';
@@ -573,14 +607,13 @@
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(state.email.trim())){ state.errors.email = true; ok = false; }
         var finalClass = state.className === "__other__" ? state.customClass.trim() : state.className;
         if (!finalClass){ state.errors.klass = true; ok = false; }
-        if (!ok){
-          if (state.errors.name) document.getElementById("f-name").classList.add("has-error");
-          if (state.errors.email) document.getElementById("f-email").classList.add("has-error");
-          if (state.errors.klass) document.getElementById("f-class").classList.add("has-error");
-          return;
-        }
+        document.getElementById("f-name").classList.toggle("has-error", !!state.errors.name);
+        document.getElementById("f-email").classList.toggle("has-error", !!state.errors.email);
+        document.getElementById("f-class").classList.toggle("has-error", !!state.errors.klass);
+        if (!ok) return;
         state.resolvedClass = finalClass;
         state.step = "exercise";
+        saveDraft();
         paint();
       });
     }
@@ -593,7 +626,7 @@
       var promptsHtml = word.prompts.map(function(p, i){
         return (
           '<div class="field" id="f-log-'+i+'"><label for="log-'+i+'">'+(i+1)+'. '+escapeHtml(p)+'</label>'+
-            '<textarea id="log-'+i+'" placeholder="Write your sentence here...">'+escapeHtml(state.answers[i])+'</textarea>'+
+            '<textarea id="log-'+i+'" maxlength="2000" placeholder="Write your sentence here...">'+escapeHtml(state.answers[i])+'</textarea>'+
             '<div class="error-msg">Write at least one full sentence (10+ characters) using ‘'+escapeHtml(word.word)+'’.</div></div>'
         );
       }).join("");
@@ -605,10 +638,21 @@
         '<div class="passage">'+sentencesHtml+'</div>'+
         '<h2 style="margin:26px 0 14px; font-size:1.2rem;">Your log</h2>'+
         promptsHtml+
-        (CONFIG_IS_PLACEHOLDER ? '<div class="banner bad" style="margin-bottom:14px;"><div><strong>Supabase chưa cấu hình</strong>Bài nộp sẽ không lưu được cho đến khi điền SUPABASE_URL/SUPABASE_ANON_KEY thật.</div></div>' : '')+
-        '<button class="btn block" id="btn-submit">Submit log</button>';
+        (state.saveError ? '<div class="banner bad" role="alert" style="margin-bottom:14px;"><div><strong>Could not submit your log</strong>'+escapeHtml(state.saveError)+'</div></div>' : '')+
+        '<button class="btn block" id="btn-submit">'+(state.saveError ? 'Try again' : 'Submit log')+'</button>'+
+        (state.saveError ? '<button class="btn secondary" id="btn-copy" style="margin-top:10px;">Copy my log</button>' : '')+
+        '<p class="muted" style="margin-top:14px; font-size:0.85rem;">Your draft stays in this tab if you reload the page.</p>';
 
       document.getElementById("btn-submit").addEventListener("click", handleSubmit);
+      var copyBtn = document.getElementById("btn-copy");
+      if (copyBtn) copyBtn.addEventListener("click", function(){ copyLog(copyBtn); });
+      word.prompts.forEach(function(p, i){
+        document.getElementById("log-"+i).addEventListener("input", function(e){
+          state.answers[i] = e.target.value;
+          state.submissionId = null;
+          saveDraft();
+        });
+      });
     }
 
     function handleSubmit(){
@@ -624,9 +668,20 @@
       if (!ok) return;
 
       var btn = document.getElementById("btn-submit");
-      btn.disabled = true; btn.textContent = "Submitting…";
+      if (btn.disabled) return;
+      if (!sb){
+        state.saveError = "The submission service is unavailable. You can copy your log and try again when you reconnect.";
+        paint();
+        return;
+      }
+      if (!state.submissionId) state.submissionId = crypto.randomUUID();
+      saveDraft();
+      btn.disabled = true;
+      btn.textContent = "Submitting…";
+      word.prompts.forEach(function(p, i){ document.getElementById("log-"+i).readOnly = true; });
 
       var payload = {
+        id: state.submissionId,
         full_name: state.fullName.trim(),
         email: state.email.trim(),
         class_name: state.resolvedClass,
@@ -636,33 +691,19 @@
         word_slug: word.slug,
         word: word.word,
         prompts: word.prompts,
-        answers: state.answers,
-        submitted_at: new Date().toISOString()
+        answers: state.answers.slice()
       };
 
-      if (sb){
-        sb.from("submissions").insert(payload).then(function(res){
-          if (res.error){
-            state.step = "done";
-            state.savedRemotely = false;
-            state.saveError = res.error.message || "Could not reach the server.";
-          } else {
-            state.step = "done";
-            state.savedRemotely = true;
-          }
-          paint();
-        }).catch(function(err){
-          state.step = "done";
-          state.savedRemotely = false;
-          state.saveError = (err && err.message) || "Could not reach the server.";
-          paint();
-        });
-      } else {
+      sb.from("submissions").insert(payload).then(function(res){
+        // The primary key is reused if a request succeeded but its response was lost.
+        if (res.error && res.error.code !== "23505") throw res.error;
         state.step = "done";
-        state.savedRemotely = false;
-        state.saveError = "Supabase chưa được cấu hình trên trang này.";
+        clearSubmittedDraft(payload.id);
         paint();
-      }
+      }).catch(function(){
+        state.saveError = "Your answers are still here. Check your connection and try again, or copy your log to share it with your teacher.";
+        paint();
+      });
     }
 
     function paintDone(){
@@ -670,47 +711,32 @@
         return '<div class="answer-item"><div class="q">'+escapeHtml(p)+'</div><div class="a">'+escapeHtml(state.answers[i])+'</div></div>';
       }).join("");
 
-      var statusBanner;
-      if (state.savedRemotely){
-        statusBanner = '<div class="banner good"><div><strong>Log submitted</strong>Your teacher can review this in their dashboard.</div></div>';
-      } else {
-        statusBanner = '<div class="banner bad"><div><strong>Could not save automatically</strong>'+escapeHtml(state.saveError||"")+' Copy your log below and send it to your teacher directly.</div></div>';
-      }
-
       app.innerHTML =
         crumbs()+
         '<div class="hero"><h1>'+escapeHtml(word.word)+' — done</h1></div>'+
-        statusBanner+
+        '<div class="banner good" role="status"><div><strong>Log submitted</strong>Your teacher can review this in their dashboard.</div></div>'+
         '<div class="card" style="margin-top:18px;">'+
           '<div class="muted" style="font-size:0.85rem;">'+escapeHtml(state.fullName)+' &middot; '+escapeHtml(state.email)+' &middot; '+escapeHtml(state.resolvedClass)+'</div>'+
           summaryRows+
         '</div>'+
-        (state.savedRemotely ? '' : '<button class="btn secondary" id="btn-copy" style="margin-top:14px;">Copy my log</button>')+
         '<div style="margin-top:22px; display:flex; gap:10px; flex-wrap:wrap;">'+
           '<a class="btn secondary" href="#unit-'+unit.id+'">Back to Unit '+unit.number+'</a>'+
           '<a class="btn ghost" href="#home">All units</a>'+
         '</div>';
 
-      var copyBtn = document.getElementById("btn-copy");
-      if (copyBtn){
-        copyBtn.addEventListener("click", function(){
-          var lines = [
-            "Word: " + word.word + " (Unit " + unit.number + ": " + unit.theme + ")",
-            "Name: " + state.fullName,
-            "Email: " + state.email,
-            "Class: " + state.resolvedClass,
-            ""
-          ];
-          word.prompts.forEach(function(p, i){ lines.push((i+1)+". "+p); lines.push("   "+state.answers[i]); });
-          var text = lines.join("\n");
-          navigator.clipboard.writeText(text).then(function(){
-            copyBtn.textContent = "Copied!";
-            setTimeout(function(){ copyBtn.textContent = "Copy my log"; }, 1800);
-          }).catch(function(){
-            copyBtn.textContent = "Couldn’t copy";
-          });
-        });
+    }
+
+    function copyLog(button){
+      var lines = ["Word: " + word.word + " (Unit " + unit.number + ": " + unit.theme + ")",
+        "Name: " + state.fullName, "Email: " + state.email, "Class: " + state.resolvedClass, ""];
+      word.prompts.forEach(function(p, i){ lines.push((i+1)+". "+p, "   "+state.answers[i]); });
+      if (!navigator.clipboard){
+        button.textContent = "Select and copy your answers";
+        return;
       }
+      navigator.clipboard.writeText(lines.join("\n")).then(function(){
+        button.textContent = "Copied!";
+      }).catch(function(){ button.textContent = "Select and copy your answers"; });
     }
 
     paint();
@@ -718,10 +744,11 @@
 
   // ---- teacher dashboard ----
   function renderTeacher(){
-    if (CONFIG_IS_PLACEHOLDER){
+    if (!sb){
       app.innerHTML =
         '<div class="hero"><h1>Teacher dashboard</h1></div>'+
-        '<div class="banner bad"><div><strong>Supabase chưa được cấu hình</strong>Điền SUPABASE_URL/SUPABASE_ANON_KEY thật trong docs/index.html để đăng nhập và xem bài nộp.</div></div>';
+        '<div class="banner bad"><div><strong>Sign-in is unavailable</strong>'+
+        (CONFIG_IS_PLACEHOLDER ? 'Configure the Supabase project URL and public key in docs/index.html.' : 'Check your connection and reload the page.')+'</div></div>';
       return;
     }
 
@@ -730,16 +757,53 @@
       '<div id="teacher-body"><div class="banner neutral"><div><strong>Checking access&hellip;</strong></div></div></div>';
 
     stopAuthListener();
-    sb.auth.getSession().then(function(res){
-      var session = res.data && res.data.session;
-      if (session) renderDashboard(session.user);
-      else renderLogin();
-    });
+    var teacherView = viewVersion;
+    var activeUserId;
     var sub = sb.auth.onAuthStateChange(function(event, session){
-      if (session) renderDashboard(session.user);
-      else renderLogin();
+      if (viewVersion !== teacherView) return;
+      var user = session && session.user;
+      var userId = user ? user.id : null;
+      if (userId === activeUserId) return;
+      activeUserId = userId;
+
+      function isCurrentUser(){ return viewVersion === teacherView && activeUserId === userId; }
+
+      if (!user){ renderLogin(); return; }
+      var body = document.getElementById("teacher-body");
+      body.innerHTML = '<div class="banner neutral" role="status"><strong>Checking teacher access…</strong></div>';
+
+      // Make the database request after the Supabase auth callback has returned.
+      setTimeout(function(){
+        if (!isCurrentUser()) return;
+        sb.from("teacher_accounts").select("user_id").eq("user_id", userId).maybeSingle().then(function(res){
+          if (!isCurrentUser()) return;
+          if (res.error) throw res.error;
+          if (res.data) renderDashboard(user);
+          else showAccessMessage("This account has not been approved for the teacher dashboard.");
+        }).catch(function(){
+          if (isCurrentUser()) showAccessMessage("Could not check teacher access. Sign out and try again.");
+        });
+      }, 0);
     });
     authUnsub = sub.data.subscription;
+  }
+
+  function showAccessMessage(message){
+    var body = document.getElementById("teacher-body");
+    body.innerHTML = '<div class="banner bad" role="alert">'+escapeHtml(message)+'</div>'+
+      '<button class="btn ghost" id="btn-signout" style="margin-top:14px;">Sign out</button>';
+    document.getElementById("btn-signout").addEventListener("click", signOutTeacher);
+  }
+
+  function signOutTeacher(){
+    var button = document.getElementById("btn-signout");
+    button.disabled = true;
+    sb.auth.signOut().then(function(res){
+      if (res.error) throw res.error;
+    }).catch(function(){
+      button.textContent = "Sign-out failed. Try again";
+      button.disabled = false;
+    });
   }
 
   function renderLogin(){
@@ -751,19 +815,21 @@
         '<div class="field" id="f-login-pass"><label for="login-pass">Password</label><input id="login-pass" type="password"></div>'+
         '<div id="login-error" class="banner bad" style="display:none; margin-bottom:12px;"><div></div></div>'+
         '<button class="btn block" id="btn-login">Sign in</button>'+
-        '<p class="muted" style="margin-top:10px; font-size:0.82rem;">Teacher accounts are created manually in the Supabase dashboard (Authentication &rarr; Users &rarr; Add user, with Auto Confirm checked).</p>'+
       '</div>';
 
-    document.getElementById("btn-login").addEventListener("click", function(){
+    var button = document.getElementById("btn-login");
+    button.addEventListener("click", function(){
       var email = document.getElementById("login-email").value.trim();
       var pass = document.getElementById("login-pass").value;
       var errBox = document.getElementById("login-error");
       errBox.style.display = "none";
+      button.disabled = true;
       sb.auth.signInWithPassword({ email: email, password: pass }).then(function(res){
-        if (res.error){
-          errBox.style.display = "flex";
-          errBox.querySelector("div").textContent = res.error.message || "Could not sign in.";
-        }
+        if (res.error) throw res.error;
+      }).catch(function(err){
+        errBox.style.display = "flex";
+        errBox.querySelector("div").textContent = err.message || "Could not sign in.";
+        button.disabled = false;
       });
     });
   }
@@ -782,49 +848,64 @@
         '<select id="filter-unit"><option value="">All units</option>'+
           UNITS.map(function(u){ return '<option value="'+u.id+'">Unit '+u.number+': '+escapeHtml(u.theme)+'</option>'; }).join("")+
         '</select>'+
-        '<span class="muted" id="result-count"></span>'+
+        '<span class="muted" id="result-count" aria-live="polite"></span>'+
       '</div>'+
-      '<div id="teacher-list"><div class="banner neutral"><div><strong>Loading submissions&hellip;</strong></div></div></div>';
+      '<div id="teacher-list"></div>'+
+      '<div class="toolbar" style="margin-top:14px;">'+
+        '<button class="btn ghost small" id="btn-prev" disabled>Previous</button>'+
+        '<button class="btn ghost small" id="btn-next" disabled>Next</button>'+
+      '</div>';
 
-    document.getElementById("btn-signout").addEventListener("click", function(){ sb.auth.signOut(); });
+    document.getElementById("btn-signout").addEventListener("click", signOutTeacher);
     document.getElementById("btn-refresh").addEventListener("click", loadSubmissions);
 
-    var allDocs = [];
+    var list = document.getElementById("teacher-list");
+    var countEl = document.getElementById("result-count");
     var filterEl = document.getElementById("filter-unit");
-    filterEl.addEventListener("change", renderList);
+    var prev = document.getElementById("btn-prev");
+    var next = document.getElementById("btn-next");
+    var pageSize = 50;
+    var page = 0;
+    var requestId = 0;
+    filterEl.addEventListener("change", function(){ page = 0; loadSubmissions(); });
+    prev.addEventListener("click", function(){ page--; loadSubmissions(); });
+    next.addEventListener("click", function(){ page++; loadSubmissions(); });
 
     loadSubmissions();
 
     function loadSubmissions(){
-      var list = document.getElementById("teacher-list");
-      if (list) list.innerHTML = '<div class="banner neutral"><div><strong>Loading submissions&hellip;</strong></div></div>';
+      var currentRequest = ++requestId;
+      var start = page * pageSize;
+      list.innerHTML = '<div class="banner neutral" role="status"><strong>Loading submissions…</strong></div>';
+      countEl.textContent = "";
+      prev.disabled = next.disabled = true;
 
-      var loadingTimer = setTimeout(function(){
-        var l = document.getElementById("teacher-list");
-        if (l) l.innerHTML = '<div class="banner neutral"><div><strong>Still loading&hellip;</strong>This is taking longer than usual.</div></div>';
-      }, 10000);
+      function isCurrentRequest(){
+        return currentRequest === requestId && document.getElementById("teacher-list") === list;
+      }
 
-      sb.from("submissions").select("*").order("submitted_at", { ascending:false }).limit(300).then(function(res){
-        clearTimeout(loadingTimer);
-        if (res.error){
-          var l = document.getElementById("teacher-list");
-          if (l) l.innerHTML = '<div class="banner bad"><div><strong>Could not load submissions</strong>'+escapeHtml(res.error.message || "Unknown error")+'</div></div>';
-          return;
-        }
-        allDocs = res.data || [];
-        renderList();
+      var query = sb.from("submissions").select("full_name,email,class_name,unit_number,word,submitted_at,prompts,answers");
+      if (filterEl.value) query = query.eq("unit_id", filterEl.value);
+      query.order("submitted_at", { ascending:false }).order("id", { ascending:false })
+        .range(start, start + pageSize).then(function(res){
+        if (!isCurrentRequest()) return;
+        if (res.error) throw res.error;
+        var rows = res.data || [];
+        next.disabled = rows.length <= pageSize;
+        prev.disabled = page === 0;
+        rows = rows.slice(0, pageSize);
+        if (rows.length) countEl.textContent = "Showing " + (start + 1) + "–" + (start + rows.length);
+        renderList(rows);
+      }).catch(function(){
+        if (!isCurrentRequest()) return;
+        prev.disabled = page === 0;
+        list.innerHTML = '<div class="banner bad" role="alert"><div><strong>Could not load submissions</strong>Use Refresh to try again.</div></div>';
       });
     }
 
-    function renderList(){
-      var list = document.getElementById("teacher-list");
-      var countEl = document.getElementById("result-count");
-      if (!list) return;
-      var filterUnit = filterEl.value;
-      var rows = allDocs.filter(function(d){ return !filterUnit || d.unit_id === filterUnit; });
-      if (countEl) countEl.textContent = rows.length + (rows.length===1 ? " submission" : " submissions");
+    function renderList(rows){
       if (!rows.length){
-        list.innerHTML = '<div class="banner neutral"><div><strong>No submissions yet</strong>Logs will appear here as students finish an exercise.</div></div>';
+        list.innerHTML = '<div class="banner neutral"><strong>No submissions on this page</strong></div>';
         return;
       }
       var trs = rows.map(function(r, i){
@@ -857,8 +938,10 @@
       if (next && next.classList.contains("expand-row")){ next.remove(); return; }
       var listEl = document.getElementById("teacher-list");
       if (listEl) listEl.querySelectorAll(".expand-row").forEach(function(r){ r.remove(); });
-      var answersHtml = (data.prompts||[]).map(function(p, i){
-        return '<div class="answer-item"><div class="q">'+escapeHtml(p)+'</div><div class="a">'+escapeHtml((data.answers||[])[i]||"")+'</div></div>';
+      var prompts = Array.isArray(data.prompts) ? data.prompts : [];
+      var answers = Array.isArray(data.answers) ? data.answers : [];
+      var answersHtml = prompts.map(function(p, i){
+        return '<div class="answer-item"><div class="q">'+escapeHtml(p)+'</div><div class="a">'+escapeHtml(answers[i]||"")+'</div></div>';
       }).join("");
       var tr2 = document.createElement("tr");
       tr2.className = "expand-row";
