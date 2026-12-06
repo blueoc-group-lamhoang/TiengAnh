@@ -166,8 +166,8 @@ function renderDashboard(body, user, isCurrentUser){
           UNITS.map(function(u){ return '<option value="'+u.id+'">Unit '+u.number+': '+escapeHtml(u.theme)+'</option>'; }).join("")+
         '</select>'+
         '<label class="teacher-class">Class <input type="search" id="filter-class" maxlength="200" placeholder="Exact class name"></label>'+
-        '<label class="teacher-date">From <input type="date" id="filter-date-from" aria-describedby="teacher-timezone"></label>'+
-        '<label class="teacher-date">To <input type="date" id="filter-date-to" aria-describedby="teacher-timezone"></label>'+
+        '<label class="teacher-date">From date <input type="date" id="filter-date-from" aria-describedby="teacher-timezone"></label>'+
+        '<label class="teacher-date">To date <input type="date" id="filter-date-to" aria-describedby="teacher-timezone"></label>'+
         '<button class="btn ghost small" id="btn-refresh">Refresh</button>'+
       '</div>'+
       '<div id="teacher-list"></div>'+

@@ -224,3 +224,6 @@ table.log-table th{ color:var(--ink-soft); font-size:0.78rem; text-transform:upp
 .results-section{ margin-bottom:34px; }
 .results-section h2{ font-size:1.25rem; margin-bottom:12px; }
 @media (max-width:420px){ .brand-text{ display:none; } }
+/* iOS shows an empty box for a blank date input, so give it a visible height and hint */
+.teacher-date input[type=date]{ min-height:40px; }
+.teacher-date input[type=date]:not(:focus):invalid, .teacher-date input[type=date][value='']{ color:var(--ink-soft); }
