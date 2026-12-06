@@ -182,8 +182,11 @@ Khi tạo bài mới, dùng `slug` riêng và thêm đáp án tương ứng vào
   đăng nhập. Chỉ học viên đã đăng nhập mới nộp được bài; bài nộp khách cũ vẫn còn trong dữ liệu. Quyền xem trong Teacher được
   cấp qua `teacher_accounts`. Quản trị dữ liệu thực hiện trong pgAdmin hoặc Supabase.
 - Gói Supabase miễn phí đủ dùng cho quy mô một vài lớp học (500MB database, không giới
-  hạn số lượt gọi API hợp lý). Dự án tạm dừng sau 7 ngày không hoạt động ở gói free —
-  chỉ cần vào lại dashboard một lần là project chạy lại bình thường.
+  hạn số lượt gọi API hợp lý). Dự án tạm dừng sau 7 ngày không hoạt động ở gói free.
+  `.github/workflows/keepalive.yml` gọi database mỗi 3 ngày để tránh việc này (chạy tay:
+  tab Actions → keepalive → Run workflow). GitHub tự tắt workflow theo lịch nếu repo không
+  có hoạt động nào trong 60 ngày, khi đó bật lại trong tab Actions. Nếu project đã bị tạm
+  dừng thì workflow không đánh thức được: vào dashboard Supabase bấm Restore.
 - Nội dung 3 unit / 15 từ hiện tại là dữ liệu mẫu để bạn thấy đúng luồng hoạt động —
   nói mình nếu muốn bổ sung thêm unit/từ khác.
 
