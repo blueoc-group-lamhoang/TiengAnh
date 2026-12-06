@@ -1,0 +1,17 @@
+name: keepalive
+# Supabase free projects pause after 7 days without activity. A real database call
+# every 3 days keeps the project awake. The URL and publishable key are public (docs/config.js).
+on:
+  schedule:
+    - cron: "17 3 */3 * *"
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          url=$(sed -n 's/.*SUPABASE_URL = "\(.*\)";/\1/p' docs/config.js)
+          key=$(sed -n 's/.*SUPABASE_PUBLISHABLE_KEY = "\(.*\)";/\1/p' docs/config.js)
+          curl --fail --silent --show-error --max-time 30 -X POST "$url/rest/v1/rpc/list_active_classes" \
+            -H "apikey: $key" -H "Content-Type: application/json" -d '{}' > /dev/null
