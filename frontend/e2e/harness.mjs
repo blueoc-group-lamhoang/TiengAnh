@@ -1,4 +1,4 @@
-// Test harness: serves docs/ with the real Firebase headers (CSP included) and answers the
+// Test harness: serves public/ with the real Firebase headers (CSP included) and answers the
 // Supabase network calls with canned data, so the UI runs without a database.
 import http from "node:http";
 import fs from "node:fs";
@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const config = fs.readFileSync(path.join(root, "docs/config.js"), "utf8");
+const config = fs.readFileSync(path.join(root, "public/config.js"), "utf8");
 export const SUPABASE_URL = config.match(/SUPABASE_URL = "([^"]+)"/)[1];
 const projectRef = new URL(SUPABASE_URL).hostname.split(".")[0];
 const supabaseScript = fs.readFileSync(path.join(root, "e2e/node_modules/@supabase/supabase-js/dist/umd/supabase.js"));
@@ -16,8 +16,8 @@ const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
 
 export async function startServer() {
   const server = http.createServer((req, res) => {
-    const file = path.join(root, "docs", new URL(req.url, "http://x").pathname.replace(/\/$/, "/index.html"));
-    if (!file.startsWith(path.join(root, "docs")) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+    const file = path.join(root, "public", new URL(req.url, "http://x").pathname.replace(/\/$/, "/index.html"));
+    if (!file.startsWith(path.join(root, "public")) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
       res.writeHead(404).end();
       return;
     }

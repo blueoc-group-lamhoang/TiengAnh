@@ -8,7 +8,7 @@ export const backend = createBackend();
 function createBackend() {
   if (!SUPABASE_URL || SUPABASE_URL === "YOUR_SUPABASE_URL" ||
       !SUPABASE_PUBLISHABLE_KEY || SUPABASE_PUBLISHABLE_KEY.startsWith("YOUR_")) {
-    return { client: null, problem: "Set the Supabase URL and public key in docs/config.js." };
+    return { client: null, problem: "Set the Supabase URL and public key in frontend/public/config.js." };
   }
 
   if (!window.supabase) {
@@ -21,7 +21,7 @@ function createBackend() {
     });
     return { client, problem: "" };
   } catch {
-    return { client: null, problem: "Check the Supabase URL and public key in docs/config.js, then reload the page." };
+    return { client: null, problem: "Check the Supabase URL and public key in frontend/public/config.js, then reload the page." };
   }
 }
 

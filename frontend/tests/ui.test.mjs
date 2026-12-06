@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { escapeHtml, formatDateTime } from "../docs/ui.js";
+import { escapeHtml, formatDateTime } from "../public/ui.js";
 
 test("escapeHtml escapes markup and quotes", () => {
   assert.equal(escapeHtml(`<img src=x onerror="a('b')">&`),

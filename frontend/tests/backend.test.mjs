@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 globalThis.window = {}; // backend.js looks for window.supabase on load
-const { requestTimedOut, withRequestDeadline } = await import("../docs/backend.js");
+const { requestTimedOut, withRequestDeadline } = await import("../public/backend.js");
 
 test("requestTimedOut recognises fetch and SDK timeouts only", () => {
   assert.equal(requestTimedOut({ name: "TimeoutError" }), true);
