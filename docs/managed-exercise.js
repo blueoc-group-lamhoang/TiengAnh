@@ -1,6 +1,7 @@
 import { backend, withRequestDeadline } from "./backend.js";
 import { mountReading } from "./reading.js";
 import { mountResponseExercise } from "./listening.js";
+import { mountVocabularyExercise } from "./vocabulary-exercise.js";
 import { renderNotFound } from "./catalog.js";
 import { escapeHtml } from "./ui.js";
 
@@ -9,6 +10,10 @@ export function mountManagedExercise(app, exercise, isCurrentView, preview = fal
   if (kind === "reading") {
     mountReading(app, { id: slug, title, revision, paragraphs: content.paragraphs, questions: content.questions },
       isCurrentView, preview, profile);
+    return;
+  }
+  if (kind === "vocabulary") {
+    mountVocabularyExercise(app, exercise, isCurrentView, preview, profile);
     return;
   }
   mountResponseExercise(app, {

@@ -3,7 +3,7 @@ import { resolveListeningMedia } from "./listening.js";
 import { mountManagedExercise } from "./managed-exercise.js";
 import { escapeHtml } from "./ui.js";
 
-const names = { reading: "Reading", writing: "Writing", listening: "Listening" };
+const names = { reading: "Reading", writing: "Writing", listening: "Listening", vocabulary: "Word to Sentence" };
 const letters = "ABCD";
 const audioBucket = "exercise-audio";
 const maxAudioBytes = 6 * 1024 * 1024;
@@ -129,7 +129,7 @@ export function mountExerciseAdmin(container, user, isCurrentView) {
             <input id="edit-slug" name="slug" value="${escapeHtml(exercise?.slug)}" maxlength="100" required ${exercise ? "readonly" : ""}
               placeholder="e.g. business-listening-01" aria-describedby="edit-slug-hint">
             <span class="hint" id="edit-slug-hint">Lowercase letters, numbers and hyphens.</span></div>
-          ${kind === "reading" ? readingFields(content) : responseFields(kind, content)}
+          ${kind === "reading" ? readingFields(content) : kind === "vocabulary" ? vocabularyFields(content) : responseFields(kind, content)}
           <label class="exercise-choice"><input name="published" type="checkbox"${exercise?.published ? " checked" : ""}> Publish student link</label>
         </fieldset>
         <div class="banner bad exercise-notice" role="alert" hidden></div>
@@ -214,6 +214,17 @@ export function mountExerciseAdmin(container, user, isCurrentView) {
           return { prompt, options, correct: Number(item.querySelector("select").value) };
         });
         data.content = { paragraphs, questions };
+        return data;
+      }
+      if (kind === "vocabulary") {
+        const word = fields.word.value.trim();
+        const definition = fields.definition.value.trim();
+        const prompts = fields.prompts.value.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+        if (!word || !definition) throw new Error("Enter the word and its definition.");
+        if (prompts.length < 1 || prompts.length > 5 || prompts.some(line => line.length > 1000)) {
+          throw new Error("Enter 1–5 sentence prompts, one per line.");
+        }
+        data.content = { word, definition, prompts };
         return data;
       }
       const prompt = fields.prompt.value.trim();
@@ -381,4 +392,14 @@ function responseFields(kind, content) {
         <div class="field"><label for="edit-correct-text">Expected transcription</label>
           <textarea id="edit-correct-text" name="correctText" maxlength="500" required>${escapeHtml(content.mode === "dictation" ? content.correct : "")}</textarea></div>
       </fieldset>`}`;
+}
+
+function vocabularyFields(content) {
+  return `<div class="field"><label for="edit-word">Word</label>
+      <input id="edit-word" name="word" maxlength="120" required value="${escapeHtml(content.word)}"></div>
+    <div class="field"><label for="edit-definition">Definition</label>
+      <textarea id="edit-definition" name="definition" maxlength="500" rows="2" required>${escapeHtml(content.definition)}</textarea></div>
+    <div class="field"><label for="edit-prompts">Sentence prompts, one per line (1–5)</label>
+      <textarea id="edit-prompts" name="prompts" rows="4" required
+        placeholder="Write a sentence using the word about your own work or study.">${escapeHtml(content.prompts?.join("\n"))}</textarea></div>`;
 }

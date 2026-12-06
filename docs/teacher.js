@@ -150,7 +150,7 @@ function renderDashboard(body, user, isCurrentUser){
           '<option value="listening">Listening · Sample exercises</option>'+
           '<optgroup label="Teacher-created exercises">'+
             '<option value="managed-reading">Reading</option><option value="managed-writing">Writing</option>'+
-            '<option value="managed-listening">Listening</option></optgroup></select>'+
+            '<option value="managed-listening">Listening</option><option value="managed-vocabulary">Word to Sentence</option></optgroup></select>'+
         '<select id="filter-unit" aria-label="Filter by unit"><option value="">All units</option>'+
           UNITS.map(function(u){ return '<option value="'+u.id+'">Unit '+u.number+': '+escapeHtml(u.theme)+'</option>'; }).join("")+
         '</select>'+
@@ -245,7 +245,7 @@ function renderDashboard(body, user, isCurrentUser){
     try {
       let query;
       if (managed) {
-        query = sb.from("exercise_submissions").select("id,full_name,email,class_name,exercise_title,submitted_at,score,total,responses,band,feedback")
+        query = sb.from("exercise_submissions").select("id,kind,full_name,email,class_name,exercise_title,submitted_at,score,total,responses,band,feedback")
           .eq("kind", mode.slice("managed-".length));
       } else if (reading) {
         query = sb.from("reading_submissions").select("full_name,email,class_name,lesson_title,submitted_at,answers,score,total").eq("lesson_id", READING_LESSON.id);
@@ -294,7 +294,7 @@ function renderDashboard(body, user, isCurrentUser){
       let score = "";
       if (managed) {
         exerciseLabel = escapeHtml(r.exercise_title);
-        score = r.score === null ? bandLabel(r) : escapeHtml(r.score)+'/'+escapeHtml(r.total);
+        score = r.score === null ? (r.kind === "vocabulary" ? "Submitted" : bandLabel(r)) : escapeHtml(r.score)+'/'+escapeHtml(r.total);
       } else if (reading) {
         exerciseLabel = escapeHtml(r.lesson_title);
         score = escapeHtml(r.score)+'/'+escapeHtml(r.total);
@@ -346,7 +346,7 @@ function renderDashboard(body, user, isCurrentUser){
     }).join("");
     var tr2 = document.createElement("tr");
     tr2.className = "expand-row";
-    const gradable = managed && data.score === null;
+    const gradable = managed && data.score === null && mode !== "managed-vocabulary";
     tr2.innerHTML = '<td colspan="'+(reading || listening || managed ? 6 : 5)+'">'+answersHtml+(gradable ? gradeForm(data) : '')+'</td>';
     tr.parentNode.insertBefore(tr2, tr.nextSibling);
     if (gradable) bindGradeForm(tr2.querySelector("form"), tr, data);
