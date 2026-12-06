@@ -4,23 +4,41 @@ Web app tĩnh (HTML/CSS/JS thuần, không framework) cho bài tập "Word to Se
 Barron's Essential Words for the IELTS. Học viên đăng nhập để làm bài và xem bài
 đã nộp. Giáo viên cần tài khoản đã được duyệt để quản lý bài và xem trang Teacher.
 
-- `docs/index.html`, `docs/style.css` — khung trang và giao diện.
-- `docs/config.js` — URL và publishable key của Supabase. `docs/backend.js` tạo kết nối
-  và giới hạn 15 giây cho mỗi yêu cầu mạng.
-- `docs/app.js` — điều hướng. `docs/catalog.js` hiển thị danh sách Unit và từ.
-- `docs/exercises.js`, `docs/student.js`, `docs/teacher.js` — nội dung bài tập, luồng
-  làm bài và trang giáo viên. `docs/ui.js` có các hàm hiển thị dùng chung.
-- `docs/reading-lesson.js` có đoạn đọc và câu hỏi của bài Reading mẫu. Supabase
-  giữ đáp án đúng trong `portal_private.reading_keys` và chấm khi học viên nộp bài.
-- `docs/listening.js` và `docs/audio/listening/` cung cấp ba bài nghe thử với
-  audio tiếng Anh tạo bằng giọng tổng hợp. Supabase lưu đáp án trong
-  `portal_private.listening_keys` để chấm bài trắc nghiệm và chính tả.
-- `supabase/migrations/` — bảng, quyền truy cập và hàm trên Supabase, chia thành các
-  file đánh số theo thứ tự chạy. Mỗi file chạy lại được. Thay đổi mới thêm thành file
-  migration mới, không sửa file cũ.
-- `tests/` và `supabase/tests/` — kiểm thử (xem mục Kiểm thử bên dưới).
+## Cấu trúc repo
 
-Đang host tĩnh trên GitHub Pages tại: https://tuoitantuong-ui.github.io/TiengAnh/
+```
+frontend/            Mọi thứ về giao diện
+  public/            Site tĩnh, đây là thư mục được deploy
+  tests/             Test JavaScript (node --test)
+  e2e/               Test giao diện bằng Chrome thật
+  firebase.json      Cấu hình Firebase Hosting và header bảo mật (CSP)
+backend/             Mọi thứ về database (Supabase/Postgres)
+  migrations/        Bảng, quyền truy cập và hàm, đánh số theo thứ tự chạy
+  tests/             Test SQL: chạy migration rồi kiểm tra quyền và chấm điểm
+.github/workflows/   CI (test, e2e, deploy) và keepalive
+```
+
+**Frontend** (`frontend/public/`):
+- `index.html`, `style.css` — khung trang và giao diện.
+- `config.js` — URL và publishable key của Supabase. `backend.js` tạo kết nối và giới hạn
+  15 giây cho mỗi yêu cầu mạng.
+- `app.js` — điều hướng. `catalog.js` hiển thị danh sách Unit và từ.
+- `exercises.js`, `student.js`, `teacher.js` — nội dung bài tập, luồng làm bài và trang
+  giáo viên. `ui.js` có các hàm hiển thị dùng chung.
+- `reading-lesson.js` có đoạn đọc và câu hỏi của bài Reading mẫu. Supabase giữ đáp án
+  đúng trong `portal_private.reading_keys` và chấm khi học viên nộp bài.
+- `listening.js` và `audio/listening/` cung cấp ba bài nghe thử với audio tiếng Anh tạo
+  bằng giọng tổng hợp. Supabase lưu đáp án trong `portal_private.listening_keys` để chấm
+  bài trắc nghiệm và chính tả.
+
+**Backend** (`backend/migrations/`): mỗi file chạy lại được. Thay đổi mới thêm thành file
+migration mới, không sửa file cũ.
+
+Site phục vụ từ **Firebase Hosting** (có header bảo mật/CSP):
+https://uni-ielts-portal-a5df91.web.app — tự deploy khi merge vào `main` (xem mục Deploy
+tự động). Địa chỉ GitHub Pages cũ (https://tuoitantuong-ui.github.io/TiengAnh/) chỉ cho
+phép phục vụ thư mục `/docs` hoặc gốc repo, nên sau khi chuyển sang `frontend/public/` nó
+không còn được cập nhật; hãy tắt Pages trong Settings hoặc dùng địa chỉ Firebase.
 
 ## 1. Tạo project Supabase (một lần, miễn phí)
 
@@ -32,9 +50,9 @@ Barron's Essential Words for the IELTS. Học viên đăng nhập để làm bà
 ## 2. Tạo bảng dữ liệu
 
 1. Trong project vừa tạo, vào **SQL Editor** (menu bên trái) → **New query**.
-2. Chạy các file trong `supabase/migrations/` theo thứ tự tên file: mở từng file, copy
-   nội dung, dán vào SQL Editor → bấm **Run**. Hoặc chạy `supabase db push` nếu đã cài
-   Supabase CLI và liên kết project. Khi nâng cấp, chạy lại các file mới hơn lần trước.
+2. Chạy các file trong `backend/migrations/` theo thứ tự tên file: mở từng file, copy
+   nội dung, dán vào SQL Editor → bấm **Run**. Hoặc chạy bằng `psql` nếu có chuỗi kết nối
+   database. Khi nâng cấp, chạy lại các file mới hơn lần trước.
 3. Kiểm tra **Table Editor** để thấy hai bảng `submissions` và `teacher_accounts`.
    Khi chạy trên project đang dùng, script giữ lại các bài đã nộp.
 
@@ -51,26 +69,26 @@ Barron's Essential Words for the IELTS. Học viên đăng nhập để làm bà
 
 1. Vào **Project Settings (biểu tượng bánh răng) → API**.
 2. Copy **Project URL** và **Publishable key**.
-3. Mở `docs/config.js`, tìm đoạn:
+3. Mở `frontend/public/config.js`, tìm đoạn:
    ```js
    export const SUPABASE_URL = "YOUR_SUPABASE_URL";
    export const SUPABASE_PUBLISHABLE_KEY = "YOUR_SUPABASE_PUBLISHABLE_KEY";
    ```
    Thay bằng giá trị vừa sao chép. Tệp này được phục vụ công khai cho trình duyệt.
-   Quyền truy cập dữ liệu được quy định trong `supabase/migrations/`.
+   Quyền truy cập dữ liệu được quy định trong `backend/migrations/`.
 4. Commit và push lại lên GitHub:
    ```
    git add -A
    git commit -m "Add Supabase config"
    git push
    ```
-   GitHub Pages sẽ tự cập nhật sau khoảng 1 phút.
+   Sau khi merge vào `main`, CI tự deploy lên Firebase Hosting (xem mục Deploy tự động).
 
 ## 5. Dùng thử
 
-- Để xem bản local, chạy `python -m http.server 8000 --bind 127.0.0.1 --directory docs`
+- Để xem bản local, chạy `python -m http.server 8000 --bind 127.0.0.1 --directory frontend/public`
   từ gốc repo, rồi mở `http://127.0.0.1:8000/`. Các module JavaScript được tải qua HTTP.
-- Mở https://tuoitantuong-ui.github.io/TiengAnh/ → chọn 1 từ → làm bài → Submit.
+- Mở https://uni-ielts-portal-a5df91.web.app → chọn 1 từ → làm bài → Submit.
   Nếu cấu hình đúng, sẽ thấy "Log submitted".
 - Mở `.../#teacher` và đăng nhập bằng tài khoản đã được cấp quyền ở bước 3.
   Lọc theo Unit hoặc khoảng ngày nộp theo giờ Việt Nam, chuyển trang hoặc bấm
@@ -84,7 +102,7 @@ Barron's Essential Words for the IELTS. Học viên đăng nhập để làm bà
 - Chọn **Listening** trong Teacher để xem câu trả lời và điểm bài nghe. Bài nghe
   rồi viết câu được lưu để giáo viên đọc. Khi cài mới, tạo dữ liệu cho ba mã
   Listening trong `portal_private.listening_keys` theo danh sách trong
-  `docs/exercises.js`, dùng đáp án của audio và để `correct_answer` trống với bài viết.
+  `frontend/public/exercises.js`, dùng đáp án của audio và để `correct_answer` trống với bài viết.
 - Câu đang viết được lưu trong tab hiện tại. Học viên có thể tải lại trang và
   tiếp tục, hoặc bấm **Try again** nếu lần nộp trước gặp lỗi.
 
@@ -103,8 +121,8 @@ Barron's Essential Words for the IELTS. Học viên đăng nhập để làm bà
 
 ## 7. Cập nhật nội dung sau này
 
-Cập nhật Unit và từ trong `docs/exercises.js`, hoặc đổi giao diện trong
-`docs/style.css`, rồi:
+Cập nhật Unit và từ trong `frontend/public/exercises.js`, hoặc đổi giao diện trong
+`frontend/public/style.css`, rồi:
 ```
 git add -A
 git commit -m "Update content"
@@ -158,9 +176,9 @@ Supabase Storage, vì vậy chỉ tải lên tài liệu nghe bạn có thể ch
 
 ### Nguồn âm thanh cho bài Listening mẫu
 
-Mở `docs/exercises.js` và đặt `audioUrl` của bài trong `LISTENING_EXERCISES`.
+Mở `frontend/public/exercises.js` và đặt `audioUrl` của bài trong `LISTENING_EXERCISES`.
 
-- **File MP3**: đặt file trong `docs/audio/listening/` và dùng đường dẫn như
+- **File MP3**: đặt file trong `frontend/public/audio/listening/` và dùng đường dẫn như
   `audioUrl: "./audio/listening/lesson-04.mp3"`. Bạn cũng có thể dùng URL HTTPS
   trỏ thẳng đến file MP3 mà học sinh mở được.
 - **YouTube**: dán link video, chẳng hạn `https://www.youtube.com/watch?v=VIDEO_ID`
@@ -170,8 +188,7 @@ Mở `docs/exercises.js` và đặt `audioUrl` của bài trong `LISTENING_EXERC
 
 Khi tạo bài mới, dùng `slug` riêng và thêm đáp án tương ứng vào
 `portal_private.listening_keys` như ở phần dùng thử. Sau đó triển khai lại web
-để học sinh truy cập bài qua `/#listening-<slug>` trên Firebase hoặc
-`/TiengAnh/#listening-<slug>` trên GitHub Pages.
+để học sinh truy cập bài qua `/#listening-<slug>`.
 
 ## Ghi chú
 
@@ -197,18 +214,44 @@ Khi tạo bài mới, dùng `slug` riêng và thêm đáp án tương ứng vào
 - **Bật xác nhận email** trong Supabase (Authentication → Providers → Email → "Confirm
   email") để không ai tạo hàng loạt tài khoản giả. Đây là cài đặt trên dashboard, không
   nằm trong code.
-- `firebase.json` gửi Content-Security-Policy và một số header bảo mật. Chính sách cho phép
-  kết nối tới URL Supabase trong `docs/config.js`: nếu đổi project Supabase, đổi cả
-  `connect-src` trong `firebase.json`. Header chỉ có tác dụng trên Firebase Hosting, không
-  có trên GitHub Pages.
+- `frontend/firebase.json` gửi Content-Security-Policy và một số header bảo mật. Chính sách cho phép
+  kết nối tới URL Supabase trong `frontend/public/config.js`: nếu đổi project Supabase, đổi cả
+  `connect-src` trong `frontend/firebase.json`. Header chỉ có tác dụng trên Firebase Hosting.
 - Học viên thấy nhãn "New" và số bài mới ở **My Submissions** khi giáo viên chấm điểm.
+
+## Giới hạn lượt làm và thời gian
+
+Khi tạo hoặc sửa bài trong **Manage Exercises**, giáo viên có thể đặt **Maximum attempts**
+(1–10) và **Time limit** (1–180 phút); để trống là không giới hạn. Cả hai do database kiểm
+tra, không phải trình duyệt:
+- Hết lượt thì mở link sẽ báo "No attempts left" và nộp thêm bị từ chối.
+- Đồng hồ bắt đầu khi học sinh mở bài lần đầu và không reset khi tải lại trang; hết giờ
+  trình duyệt tự nộp phần đã viết. Server cho thêm 60 giây du di.
+- Chỉ bài nộp mới tính là một lượt. Mở xem đề rồi bỏ đi không tốn lượt; đồng hồ cũ hết hạn
+  thì lần mở sau bắt đầu đồng hồ mới.
+- Các bài mẫu có sẵn trong code (3 unit, Reading mẫu, 3 Listening mẫu) không có giới hạn.
+
+## Deploy tự động
+
+`.github/workflows/test.yml` chạy kiểm thử rồi deploy `frontend/public/` lên Firebase Hosting mỗi khi
+`main` có commit mới. Cần làm một lần: tạo service account (chạy `firebase init
+hosting:github` trong thư mục `frontend/`, hoặc Firebase console → Project settings → Service
+accounts → Generate new private key với quyền Firebase Hosting Admin), rồi lưu nội dung file
+JSON vào secret `FIREBASE_SERVICE_ACCOUNT` của repo (Settings → Secrets and variables →
+Actions). Chưa có secret thì bước deploy chỉ báo bỏ qua. **Migration SQL không tự chạy**:
+chạy các file mới trong `backend/migrations/` bằng tay trước khi merge bài cần chúng.
 
 ## Kiểm thử
 
-- `node --test tests/*.test.mjs` — kiểm thử JavaScript (cần Node 20 trở lên).
-- `DATABASE_URL=postgres://... supabase/tests/run.sh` — chạy toàn bộ migration hai lần
+- `node --test frontend/tests/*.test.mjs` — kiểm thử JavaScript (cần Node 20 trở lên).
+- `DATABASE_URL=postgres://... backend/tests/run.sh` — chạy toàn bộ migration hai lần
   trên một Postgres trống, rồi kiểm tra quyền truy cập, chấm điểm và chấm band. Dùng
   Postgres trống riêng, không dùng database Supabase thật: script tự tạo role và schema
   `auth`, `storage` giả. Có thể chạy bằng docker, ví dụ
   `docker run -d -e POSTGRES_PASSWORD=pw -p 5432:5432 postgres:16`.
-- GitHub Actions (`.github/workflows/test.yml`) chạy cả hai bộ khi push và mở pull request.
+- GitHub Actions (`.github/workflows/test.yml`) chạy cả ba bộ khi push và mở pull request.
+- `cd frontend/e2e && npm ci && npm test` — kiểm thử giao diện bằng Chrome thật (cần Google Chrome,
+  hoặc đặt `CHROME_PATH`). Supabase được giả lập bằng dữ liệu mẫu nên không cần database;
+  trang chạy với đúng header CSP trong `frontend/firebase.json`. Bộ này bao phủ đăng nhập sẵn, nhãn
+  điểm mới, làm bài từ vựng, thông báo giới hạn, đồng hồ đếm ngược, chấm Writing của giáo
+  viên và Listening/YouTube dưới CSP.

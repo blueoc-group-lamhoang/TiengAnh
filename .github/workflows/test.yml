@@ -14,6 +14,39 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - run: node --test tests/*.test.mjs
-      - run: supabase/tests/run.sh
+      - run: node --test frontend/tests/*.test.mjs
+      - run: backend/tests/run.sh
         env: { DATABASE_URL: "postgres://postgres:pw@localhost:5432/postgres" }
+
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: frontend/e2e/package-lock.json }
+      - run: npm ci
+        working-directory: frontend/e2e
+      - run: npm test
+        working-directory: frontend/e2e
+
+  # Publishes frontend/public to Firebase Hosting when main passes. Needs the FIREBASE_SERVICE_ACCOUNT
+  # secret (see README); without it this job just says so and succeeds.
+  # Database migrations are never applied automatically.
+  deploy:
+    needs: [test, e2e]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency: deploy-live
+    env:
+      HAS_KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - if: env.HAS_KEY == 'true'
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          projectId: uni-ielts-portal-a5df91
+          channelId: live
+          entryPoint: frontend
+      - if: env.HAS_KEY != 'true'
+        run: echo "FIREBASE_SERVICE_ACCOUNT is not set, so nothing was deployed."

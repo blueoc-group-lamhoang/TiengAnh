@@ -176,3 +176,6 @@ table.log-table th{ color:var(--ink-soft); font-size:0.78rem; text-transform:upp
   .reading-pane{ height:clamp(16rem,calc(100dvh - 264px),44rem); }
 }
 @media (max-width:520px){ .site-inner{ padding:12px 16px; } main{ padding:20px 16px 60px; } }
+
+.exercise-timer{ position:sticky; top:0; z-index:5; text-align:center; font-weight:700; padding:8px 12px; background:var(--surface-sunken); border-bottom:1px solid var(--border); }
+.exercise-timer[hidden]{ display:none; }

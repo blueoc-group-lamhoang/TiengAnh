@@ -1,5 +1,5 @@
 import { LISTENING_EXERCISES } from "./exercises.js";
-import { backend, requestRateLimited, RATE_LIMIT_MESSAGE, requestTimedOut, withRequestDeadline } from "./backend.js";
+import { backend, LIMIT_MESSAGES, requestTimedOut, withRequestDeadline } from "./backend.js";
 import { escapeHtml } from "./ui.js";
 
 const YOUTUBE_HOSTS = new Set([
@@ -227,7 +227,7 @@ export function mountResponseExercise(app, exercise, isCurrentView, preview = fa
       if (!isCurrentView()) return;
       errorBox.textContent = error?.code === "P0002" ?
         "This exercise has changed. Copy your response before reopening the exercise link." :
-        requestRateLimited(error) ? RATE_LIMIT_MESSAGE : requestTimedOut(error) ?
+        LIMIT_MESSAGES[error?.code] ? LIMIT_MESSAGES[error.code] : requestTimedOut(error) ?
         "The server took too long. Try again." :
         "Check your connection and try again.";
       errorBox.hidden = false;

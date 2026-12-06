@@ -1,4 +1,4 @@
-import { backend, requestRateLimited, RATE_LIMIT_MESSAGE, requestTimedOut, withRequestDeadline } from "./backend.js";
+import { backend, LIMIT_MESSAGES, requestTimedOut, withRequestDeadline } from "./backend.js";
 import { escapeHtml } from "./ui.js";
 
 const MIN_LENGTH = 10; // keep in step with submit_exercise_attempt
@@ -75,7 +75,7 @@ export function mountVocabularyExercise(app, exercise, isCurrentView, preview = 
       if (!isCurrentView()) return;
       errorBox.textContent = error?.code === "P0002" ?
         "This exercise has changed. Copy your answers before reopening the exercise link." :
-        requestRateLimited(error) ? RATE_LIMIT_MESSAGE : requestTimedOut(error) ? "The server took too long. Try again." : "Check your connection and try again.";
+        LIMIT_MESSAGES[error?.code] ? LIMIT_MESSAGES[error.code] : requestTimedOut(error) ? "The server took too long. Try again." : "Check your connection and try again.";
       errorBox.hidden = false;
       button.textContent = "Try again";
       button.disabled = false;
