@@ -15,8 +15,10 @@ Barron's Essential Words for the IELTS. Học viên đăng nhập để làm bà
 - `docs/listening.js` và `docs/audio/listening/` cung cấp ba bài nghe thử với
   audio tiếng Anh tạo bằng giọng tổng hợp. Supabase lưu đáp án trong
   `portal_private.listening_keys` để chấm bài trắc nghiệm và chính tả.
-- `supabase/schema.sql` — thiết lập bảng `submissions`, danh sách giáo viên và
-  quyền truy cập trên Supabase. Có thể chạy lại khi nâng cấp project hiện có.
+- `supabase/migrations/` — bảng, quyền truy cập và hàm trên Supabase, chia thành các
+  file đánh số theo thứ tự chạy. Mỗi file chạy lại được. Thay đổi mới thêm thành file
+  migration mới, không sửa file cũ.
+- `tests/` và `supabase/tests/` — kiểm thử (xem mục Kiểm thử bên dưới).
 
 Đang host tĩnh trên GitHub Pages tại: https://tuoitantuong-ui.github.io/TiengAnh/
 
@@ -30,8 +32,9 @@ Barron's Essential Words for the IELTS. Học viên đăng nhập để làm bà
 ## 2. Tạo bảng dữ liệu
 
 1. Trong project vừa tạo, vào **SQL Editor** (menu bên trái) → **New query**.
-2. Mở file `supabase/schema.sql` trong thư mục này, copy toàn bộ nội dung, dán vào
-   SQL Editor → bấm **Run**.
+2. Chạy các file trong `supabase/migrations/` theo thứ tự tên file: mở từng file, copy
+   nội dung, dán vào SQL Editor → bấm **Run**. Hoặc chạy `supabase db push` nếu đã cài
+   Supabase CLI và liên kết project. Khi nâng cấp, chạy lại các file mới hơn lần trước.
 3. Kiểm tra **Table Editor** để thấy hai bảng `submissions` và `teacher_accounts`.
    Khi chạy trên project đang dùng, script giữ lại các bài đã nộp.
 
@@ -54,7 +57,7 @@ Barron's Essential Words for the IELTS. Học viên đăng nhập để làm bà
    export const SUPABASE_PUBLISHABLE_KEY = "YOUR_SUPABASE_PUBLISHABLE_KEY";
    ```
    Thay bằng giá trị vừa sao chép. Tệp này được phục vụ công khai cho trình duyệt.
-   Quyền truy cập dữ liệu được quy định trong `supabase/schema.sql`.
+   Quyền truy cập dữ liệu được quy định trong `supabase/migrations/`.
 4. Commit và push lại lên GitHub:
    ```
    git add -A
@@ -132,13 +135,16 @@ git push
 
 ### Tạo và giao bài trong Teacher
 
-Sau khi chạy bản mới của `supabase/schema.sql` và triển khai frontend, mở
-**Teacher → Manage Exercises**, chọn **Reading**, **Writing** hoặc **Listening**
-rồi tạo bài mới.
+Sau khi chạy các migration mới và triển khai frontend, mở
+**Teacher → Manage Exercises**, chọn **Reading**, **Writing**, **Listening** hoặc
+**Word to Sentence** rồi tạo bài mới.
 
 - **Reading** dùng một bài đọc và tối đa 40 câu trắc nghiệm 4 lựa chọn. Học
   sinh làm bài ở bố cục đoạn đọc và câu hỏi, rồi xem điểm khi nộp.
-- **Writing** dùng một đề tự luận. Bài nộp hiện trong Teacher để giáo viên đọc.
+- **Writing** dùng một đề tự luận. Bài nộp hiện trong Teacher; giáo viên chấm band
+  IELTS (0–9, bước 0,5) và viết nhận xét, học sinh xem lại trong **My Submissions**.
+- **Word to Sentence** gồm một từ, định nghĩa và 1–5 câu gợi ý. Học sinh viết câu cho
+  từng gợi ý (tối thiểu 10 ký tự mỗi câu); giáo viên đọc trong Teacher.
 - **Listening** hỗ trợ trắc nghiệm, chép chính tả và nghe rồi viết. Chọn file
   MP3 từ máy (tối đa 6 MB) hoặc nhập link YouTube cho phép nhúng hay link âm
   thanh HTTPS. Trắc nghiệm và chính tả được chấm tự động.
@@ -180,3 +186,13 @@ Khi tạo bài mới, dùng `slug` riêng và thêm đáp án tương ứng vào
   chỉ cần vào lại dashboard một lần là project chạy lại bình thường.
 - Nội dung 3 unit / 15 từ hiện tại là dữ liệu mẫu để bạn thấy đúng luồng hoạt động —
   nói mình nếu muốn bổ sung thêm unit/từ khác.
+
+## Kiểm thử
+
+- `node --test tests/` — kiểm thử JavaScript (cần Node 20 trở lên).
+- `DATABASE_URL=postgres://... supabase/tests/run.sh` — chạy toàn bộ migration hai lần
+  trên một Postgres trống, rồi kiểm tra quyền truy cập, chấm điểm và chấm band. Dùng
+  Postgres trống riêng, không dùng database Supabase thật: script tự tạo role và schema
+  `auth`, `storage` giả. Có thể chạy bằng docker, ví dụ
+  `docker run -d -e POSTGRES_PASSWORD=pw -p 5432:5432 postgres:16`.
+- GitHub Actions (`.github/workflows/test.yml`) chạy cả hai bộ khi push và mở pull request.

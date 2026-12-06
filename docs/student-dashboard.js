@@ -145,7 +145,7 @@ function renderHistory(rows) {
 
 function renderAnswers(row) {
   let responses = row.detail;
-  if (row.kind === "vocabulary") {
+  if (row.kind === "vocabulary" && !Array.isArray(row.detail)) { // legacy rows keep {prompts, answers}
     responses = row.detail.answers.map((answer, index) => ({ prompt: row.detail.prompts[index], answer }));
   }
   return responses.map((response, index) => {
