@@ -1,4 +1,4 @@
-import { backend, requestTimedOut, withRequestDeadline } from "./backend.js";
+import { backend, requestRateLimited, RATE_LIMIT_MESSAGE, requestTimedOut, withRequestDeadline } from "./backend.js";
 import { escapeHtml } from "./ui.js";
 
 const letters = "ABCD";
@@ -129,7 +129,8 @@ export function mountReading(app, lesson, isCurrentView, preview = false, profil
       } catch (error) {
         if (!isCurrentView()) return;
         errorBox.textContent = error?.code === "P0002" ?
-          "This exercise has changed. Reopen the exercise link for the current version." : requestTimedOut(error) ?
+          "This exercise has changed. Reopen the exercise link for the current version." :
+          requestRateLimited(error) ? RATE_LIMIT_MESSAGE : requestTimedOut(error) ?
           "The server took too long. Select Try again to confirm your submission." :
           "Could not submit. Your answers are still here. Please try again.";
         errorBox.hidden = false;

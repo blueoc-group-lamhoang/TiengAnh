@@ -11,6 +11,10 @@ export function mountStudentDashboard(app, profile, onSignOut, isCurrentView) {
   let sharedExercises = [];
   let page = 0;
   let className = "";
+  let gradesSeen = false;
+  // Grades newer than this are shown as new. Client clock, so it can be off by the clock skew.
+  const seenKey = "uni-ielts:grades-seen:v1:" + profile.userId;
+  const seenBefore = readSeen(seenKey);
   app.innerHTML = `
     <header class="hero"><h1>IELTS exercises</h1><p>${escapeHtml(profile.full_name)} · ${escapeHtml(profile.class_name)}</p></header>
     <div class="toolbar exercise-actions">
@@ -72,6 +76,7 @@ export function mountStudentDashboard(app, profile, onSignOut, isCurrentView) {
   next.addEventListener("click", () => { page++; loadHistory(); });
   showCards();
   loadShared();
+  loadNewGradeCount();
 
   return () => {
     controller.abort();
@@ -80,6 +85,19 @@ export function mountStudentDashboard(app, profile, onSignOut, isCurrentView) {
 
   function showCards() {
     renderExerciseCards(exercises, filterType.value, sharedExercises);
+  }
+
+  function showNewCount(count) {
+    app.querySelector('[data-panel="history"]').textContent = count ? `My Submissions (${count} new)` : "My Submissions";
+  }
+
+  async function loadNewGradeCount() {
+    try {
+      const { data, error } = await withRequestDeadline(signal =>
+        backend.client.rpc("count_new_grades", { p_since: seenBefore }).abortSignal(signal), controller.signal);
+      if (error) throw error;
+      if (isCurrentView() && !gradesSeen) showNewCount(data);
+    } catch { /* The badge is optional. */ }
   }
 
   async function loadShared() {
@@ -117,7 +135,13 @@ export function mountStudentDashboard(app, profile, onSignOut, isCurrentView) {
       next.disabled = data.rows.length <= pageSize;
       filterClass.innerHTML = '<option value="">All classes</option>' +
         data.classes.map(name => `<option value="${escapeHtml(name)}"${name === className ? " selected" : ""}>${escapeHtml(name)}</option>`).join("");
-      history.innerHTML = renderHistory(data.rows.slice(0, pageSize));
+      history.innerHTML = renderHistory(data.rows.slice(0, pageSize), seenBefore);
+      // The first page of the unfiltered list is where fresh grades appear; viewing it clears the badge.
+      if (page === 0 && !className) {
+        try { localStorage.setItem(seenKey, new Date().toISOString()); } catch { /* ignored */ }
+        gradesSeen = true;
+        showNewCount(0);
+      }
     } catch {
       if (!active()) return;
       prev.disabled = page === 0;
@@ -126,7 +150,11 @@ export function mountStudentDashboard(app, profile, onSignOut, isCurrentView) {
   }
 }
 
-function renderHistory(rows) {
+function readSeen(key) {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+
+function renderHistory(rows, seenBefore) {
   if (!rows.length) return '<div class="banner neutral">No submissions in this view yet.</div>';
   return `
     <div class="table-wrap"><table class="log-table">
@@ -134,8 +162,9 @@ function renderHistory(rows) {
       <tbody>${rows.map(row => {
         const result = row.score !== null ? row.score + "/" + row.total : row.band !== null ? "Band " + Number(row.band).toFixed(1) :
           row.kind === "vocabulary" ? "Submitted" : "Awaiting teacher review";
+        const isNew = row.graded_at && (!seenBefore || new Date(row.graded_at) > new Date(seenBefore));
         return `<tr><td>${escapeHtml(row.title)}<br><small>${escapeHtml(skillNames[row.kind])}</small></td>
-          <td>${escapeHtml(row.class_name)}</td><td>${escapeHtml(result)}</td>
+          <td>${escapeHtml(row.class_name)}</td><td>${escapeHtml(result)}${isNew ? ' <strong class="tag">New</strong>' : ""}</td>
           <td>${escapeHtml(formatDateTime(row.submitted_at))}</td>
           <td><details><summary>View</summary>${renderAnswers(row)}${row.feedback ?
             `<div class="answer-item"><div class="q">Teacher feedback</div><div class="a">${escapeHtml(row.feedback)}</div></div>` : ""}</details></td></tr>`;
