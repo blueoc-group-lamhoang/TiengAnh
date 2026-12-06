@@ -214,14 +214,15 @@ alter table public.submissions enable row level security;
 revoke all on public.submissions from public, anon, authenticated;
 -- Keep submitted_at writable for previously cached clients. The trigger assigns the actual time.
 grant insert (id, full_name, email, class_name, unit_id, unit_number, unit_theme,
-  word_slug, word, prompts, answers, submitted_at) on public.submissions to anon, authenticated;
+  word_slug, word, prompts, answers, submitted_at) on public.submissions to authenticated;
 grant select on public.submissions to authenticated;
 
--- Anyone (students, no login) can submit a log.
+-- Only signed-in students can submit a log (guests were an open spam path).
 drop policy if exists "anyone can insert submissions" on public.submissions;
-create policy "anyone can insert submissions"
+drop policy if exists "signed-in students can insert submissions" on public.submissions;
+create policy "signed-in students can insert submissions"
   on public.submissions for insert
-  to anon, authenticated
+  to authenticated
   with check (
     char_length(btrim(full_name)) between 1 and 200
     and char_length(email) between 3 and 200
@@ -348,7 +349,7 @@ end;
 $$;
 
 revoke all on function public.submit_reading_attempt(uuid, text, text, text, text, integer[]) from public, anon, authenticated;
-grant execute on function public.submit_reading_attempt(uuid, text, text, text, text, integer[]) to anon, authenticated;
+grant execute on function public.submit_reading_attempt(uuid, text, text, text, text, integer[]) to authenticated;
 
 create table if not exists public.listening_submissions (
   id uuid primary key default gen_random_uuid(),
@@ -463,7 +464,7 @@ end;
 $$;
 
 revoke all on function public.submit_listening_attempt(uuid, text, text, text, text, text) from public, anon, authenticated;
-grant execute on function public.submit_listening_attempt(uuid, text, text, text, text, text) to anon, authenticated;
+grant execute on function public.submit_listening_attempt(uuid, text, text, text, text, text) to authenticated;
 
 -- Teacher-created exercises keep their content and answer keys in the private schema.
 create or replace function portal_private.valid_exercise_content(kind text, content jsonb)
@@ -932,7 +933,7 @@ grant execute on function public.list_my_exercises() to authenticated;
 grant execute on function public.save_exercise(text, text, text, jsonb, boolean, integer) to authenticated;
 grant execute on function public.delete_exercise(text, integer) to authenticated;
 grant execute on function public.get_published_exercise(text) to anon, authenticated;
-grant execute on function public.submit_exercise_attempt(uuid, text, integer, text, text, text, jsonb) to anon, authenticated;
+grant execute on function public.submit_exercise_attempt(uuid, text, integer, text, text, text, jsonb) to authenticated;
 
 -- Public audio files can be streamed from a shared exercise link. Uploads are owner-scoped.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
@@ -998,17 +999,18 @@ as $$
   with student as (select auth.uid() as id),
   logs as (
     select s.id, 'vocabulary' as kind, s.word as title, s.class_name, s.submitted_at,
-      null::integer as score, null::integer as total, jsonb_build_object('prompts', s.prompts, 'answers', s.answers) as detail
+      null::integer as score, null::integer as total, jsonb_build_object('prompts', s.prompts, 'answers', s.answers) as detail,
+      null::numeric as band, null::text as feedback
     from public.submissions s join student on s.user_id = student.id
     union all
-    select s.id, 'reading', s.lesson_title, s.class_name, s.submitted_at, s.score, s.total, to_jsonb(s.answers)
+    select s.id, 'reading', s.lesson_title, s.class_name, s.submitted_at, s.score, s.total, to_jsonb(s.answers), null, null
     from public.reading_submissions s join student on s.user_id = student.id
     union all
     select s.id, 'listening', s.word, s.class_name, s.submitted_at, s.score,
-      case when s.score is not null then 1 end, jsonb_build_array(jsonb_build_object('answer', s.answer))
+      case when s.score is not null then 1 end, jsonb_build_array(jsonb_build_object('answer', s.answer)), null, null
     from public.listening_submissions s join student on s.user_id = student.id
     union all
-    select s.id, s.kind, s.exercise_title, s.class_name, s.submitted_at, s.score, s.total, s.responses
+    select s.id, s.kind, s.exercise_title, s.class_name, s.submitted_at, s.score, s.total, s.responses, s.band, s.feedback
     from public.exercise_submissions s join student on s.user_id = student.id
   ),
   page as (
@@ -1028,6 +1030,40 @@ revoke all on function public.list_my_submissions(text, integer) from public, an
 grant execute on function public.open_student_exercise(text) to authenticated;
 grant execute on function public.list_student_exercises() to authenticated;
 grant execute on function public.list_my_submissions(text, integer) to authenticated;
+
+-- Teacher grading for submissions with no auto score (Writing, Listening writing mode).
+alter table public.exercise_submissions
+  add column if not exists band numeric(2,1) check (band between 0 and 9 and band * 2 = round(band * 2)),
+  add column if not exists feedback text check (char_length(feedback) <= 2000),
+  add column if not exists graded_at timestamptz;
+
+create or replace function public.grade_exercise_submission(p_id uuid, p_band numeric, p_feedback text)
+returns jsonb
+language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  teacher uuid := portal_private.require_teacher();
+  clean_feedback text := nullif(btrim(coalesce(p_feedback, '')), '');
+  saved public.exercise_submissions%rowtype;
+begin
+  -- Band is IELTS 0-9 in half steps; the column check enforces it too.
+  if p_band is null or p_band not between 0 and 9 or p_band * 2 <> round(p_band * 2)
+     or char_length(clean_feedback) > 2000 then
+    raise exception using errcode = '22023', message = 'Invalid band or feedback';
+  end if;
+  update public.exercise_submissions
+  set band = p_band, feedback = clean_feedback, graded_at = statement_timestamp()
+  where id = p_id and teacher_id = teacher and score is null
+  returning * into saved;
+  if not found then
+    raise exception using errcode = 'P0002', message = 'Submission not found or auto-scored';
+  end if;
+  return jsonb_build_object('band', saved.band, 'feedback', saved.feedback, 'graded_at', saved.graded_at);
+end;
+$$;
+revoke all on function public.grade_exercise_submission(uuid, numeric, text) from public, anon, authenticated;
+grant execute on function public.grade_exercise_submission(uuid, numeric, text) to authenticated;
 
 notify pgrst, 'reload schema';
 commit;

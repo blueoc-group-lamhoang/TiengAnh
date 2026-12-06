@@ -132,11 +132,13 @@ function renderHistory(rows) {
     <div class="table-wrap"><table class="log-table">
       <thead><tr><th>Exercise</th><th>Class</th><th>Result</th><th>Submitted</th><th>Answers</th></tr></thead>
       <tbody>${rows.map(row => {
-        const result = row.score !== null ? row.score + "/" + row.total : row.kind === "vocabulary" ? "Submitted" : "Teacher review";
+        const result = row.score !== null ? row.score + "/" + row.total : row.band !== null ? "Band " + Number(row.band).toFixed(1) :
+          row.kind === "vocabulary" ? "Submitted" : "Awaiting teacher review";
         return `<tr><td>${escapeHtml(row.title)}<br><small>${escapeHtml(skillNames[row.kind])}</small></td>
           <td>${escapeHtml(row.class_name)}</td><td>${escapeHtml(result)}</td>
           <td>${escapeHtml(formatDateTime(row.submitted_at))}</td>
-          <td><details><summary>View</summary>${renderAnswers(row)}</details></td></tr>`;
+          <td><details><summary>View</summary>${renderAnswers(row)}${row.feedback ?
+            `<div class="answer-item"><div class="q">Teacher feedback</div><div class="a">${escapeHtml(row.feedback)}</div></div>` : ""}</details></td></tr>`;
       }).join("")}</tbody>
     </table></div>`;
 }

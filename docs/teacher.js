@@ -245,7 +245,7 @@ function renderDashboard(body, user, isCurrentUser){
     try {
       let query;
       if (managed) {
-        query = sb.from("exercise_submissions").select("full_name,email,class_name,exercise_title,submitted_at,score,total,responses")
+        query = sb.from("exercise_submissions").select("id,full_name,email,class_name,exercise_title,submitted_at,score,total,responses,band,feedback")
           .eq("kind", mode.slice("managed-".length));
       } else if (reading) {
         query = sb.from("reading_submissions").select("full_name,email,class_name,lesson_title,submitted_at,answers,score,total").eq("lesson_id", READING_LESSON.id);
@@ -294,7 +294,7 @@ function renderDashboard(body, user, isCurrentUser){
       let score = "";
       if (managed) {
         exerciseLabel = escapeHtml(r.exercise_title);
-        score = r.score === null ? "Teacher review" : escapeHtml(r.score)+'/'+escapeHtml(r.total);
+        score = r.score === null ? bandLabel(r) : escapeHtml(r.score)+'/'+escapeHtml(r.total);
       } else if (reading) {
         exerciseLabel = escapeHtml(r.lesson_title);
         score = escapeHtml(r.score)+'/'+escapeHtml(r.total);
@@ -346,7 +346,50 @@ function renderDashboard(body, user, isCurrentUser){
     }).join("");
     var tr2 = document.createElement("tr");
     tr2.className = "expand-row";
-    tr2.innerHTML = '<td colspan="'+(reading || listening ? 6 : 5)+'">'+answersHtml+'</td>';
+    const gradable = managed && data.score === null;
+    tr2.innerHTML = '<td colspan="'+(reading || listening || managed ? 6 : 5)+'">'+answersHtml+(gradable ? gradeForm(data) : '')+'</td>';
     tr.parentNode.insertBefore(tr2, tr.nextSibling);
+    if (gradable) bindGradeForm(tr2.querySelector("form"), tr, data);
   }
 }
+
+function bandLabel(row){
+  return row.band === null ? "To grade" : "Band " + Number(row.band).toFixed(1);
+}
+
+function gradeForm(row){
+  const bands = Array.from({ length: 19 }, (_, i) => i / 2).map(b =>
+    '<option value="'+b+'"'+(row.band !== null && Number(row.band) === b ? ' selected' : '')+'>'+b.toFixed(1)+'</option>').join("");
+  return '<form class="grade-form" style="margin-top:14px;">'+
+    '<div class="field"><label>IELTS band <select name="band" required><option value="">Select…</option>'+bands+'</select></label></div>'+
+    '<div class="field"><label>Feedback for the student<textarea name="feedback" rows="4" maxlength="2000">'+escapeHtml(row.feedback || "")+'</textarea></label></div>'+
+    '<div class="toolbar"><button class="btn small" type="submit">'+(row.band === null ? 'Save grade' : 'Update grade')+'</button>'+
+    '<span class="muted" role="status"></span></div></form>';
+}
+
+function bindGradeForm(form, tr, row){
+  const button = form.querySelector("button");
+  const status = form.querySelector("[role=status]");
+  form.addEventListener("click", event => event.stopPropagation());
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (button.disabled) return;
+    button.disabled = true;
+    status.textContent = "Saving…";
+    try {
+      const { data, error } = await withRequestDeadline(signal => sb.rpc("grade_exercise_submission", {
+        p_id: row.id, p_band: Number(form.elements.band.value), p_feedback: form.elements.feedback.value
+      }).abortSignal(signal));
+      if (error) throw error;
+      row.band = data.band;
+      row.feedback = data.feedback;
+      tr.children[4].textContent = bandLabel(row);
+      status.textContent = "Saved.";
+      button.textContent = "Update grade";
+    } catch (error) {
+      status.textContent = requestTimedOut(error) ? "Timed out. Try again." : "Could not save the grade.";
+    }
+    button.disabled = false;
+  });
+}
+
