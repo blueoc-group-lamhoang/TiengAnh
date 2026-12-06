@@ -8,6 +8,17 @@ import { mountClasses, mountTeachers } from "./teacher-directory.js";
 const sb = backend.client;
 const vietnamOffsetMs = 7 * 60 * 60 * 1000;
 const dayMs = 24 * 60 * 60 * 1000;
+let pendingTab;
+let pendingEdit;
+
+/** Opens a dashboard tab, after sign-in if the dashboard is not showing yet. `editSlug` opens that exercise's editor. */
+export function openTeacherTab(name, editSlug){
+  const button = document.querySelector('[data-teacher-tab="'+name+'"]');
+  if (button) { button.click(); return; }
+  pendingTab = name;
+  pendingEdit = editSlug;
+  location.hash = "teacher";
+}
 
 /** @returns {(() => void)|undefined} Cleanup for the session listener and any list request. */
 export function mountTeacher(app, isCurrentView){
@@ -134,13 +145,11 @@ function renderLogin(body){
 function renderDashboard(body, user, isCurrentUser){
   body.innerHTML =
     '<div class="toolbar">'+
-      '<span class="muted">Signed in as '+escapeHtml(user.email || "teacher")+'</span>'+
       '<div class="exercise-actions">'+
         '<button class="btn ghost small" id="btn-tab-submissions" data-teacher-tab="teacher" aria-pressed="true">View Submissions</button>'+
         '<button class="btn ghost small" id="btn-tab-admin" data-teacher-tab="admin" aria-pressed="false">Manage Exercises</button>'+
         '<button class="btn ghost small" id="btn-tab-classes" data-teacher-tab="classes" aria-pressed="false">Classes</button>'+
         '<button class="btn ghost small" id="btn-tab-teachers" data-teacher-tab="teachers" aria-pressed="false">Teachers</button>'+
-        '<button class="btn ghost small" id="btn-signout">Sign out</button>'+
       '</div>'+
     '</div>'+
     '<div id="teacher-view">'+
@@ -155,10 +164,8 @@ function renderDashboard(body, user, isCurrentUser){
           UNITS.map(function(u){ return '<option value="'+u.id+'">Unit '+u.number+': '+escapeHtml(u.theme)+'</option>'; }).join("")+
         '</select>'+
         '<label class="teacher-class">Class <input type="search" id="filter-class" maxlength="200" placeholder="Exact class name"></label>'+
-        '<label class="teacher-date">Từ ngày <input type="date" id="filter-date-from" aria-describedby="teacher-timezone"></label>'+
-        '<label class="teacher-date">Đến ngày <input type="date" id="filter-date-to" aria-describedby="teacher-timezone"></label>'+
-        '<span class="muted" id="teacher-timezone">Giờ Việt Nam (UTC+7)</span>'+
-        '<span class="muted" id="result-count" aria-live="polite"></span>'+
+        '<label class="teacher-date">From <input type="date" id="filter-date-from" aria-describedby="teacher-timezone"></label>'+
+        '<label class="teacher-date">To <input type="date" id="filter-date-to" aria-describedby="teacher-timezone"></label>'+
         '<button class="btn ghost small" id="btn-refresh">Refresh</button>'+
       '</div>'+
       '<div id="teacher-list"></div>'+
@@ -174,17 +181,21 @@ function renderDashboard(body, user, isCurrentUser){
     return { name, button, panel: body.querySelector("#" + name + "-view") };
   });
   const mounts = {
-    admin: panel => mountExerciseAdmin(panel, user, isCurrentUser),
+    admin: panel => mountExerciseAdmin(panel, user, isCurrentUser, pendingEdit),
     classes: panel => mountClasses(panel, isCurrentUser),
     teachers: panel => mountTeachers(panel, isCurrentUser)
   };
   const panelsMounted = new Map();
-  body.querySelector("#btn-signout").addEventListener("click", signOutTeacher);
+  // Shown in the site header, under the nav. The ids stay, so the date fields still describe themselves.
+  const headerStatus = document.getElementById("site-status");
+  headerStatus.innerHTML = '<span id="teacher-timezone">Vietnam time (UTC+7)</span><span id="result-count" aria-live="polite"></span>';
+  const submissionsOnly = [headerStatus.querySelector("#teacher-timezone"), headerStatus.querySelector("#result-count")];
   tabs.forEach(tab => tab.button.addEventListener("click", () => {
     tabs.forEach(item => {
       item.panel.hidden = item !== tab;
       item.button.setAttribute("aria-pressed", String(item === tab));
     });
+    submissionsOnly.forEach(element => { element.hidden = tab.name !== "teacher"; });
     if (tab.name === "teacher") loadSubmissions();
     else if (!panelsMounted.has(tab.name)) panelsMounted.set(tab.name, mounts[tab.name](tab.panel));
   }));
@@ -209,9 +220,14 @@ function renderDashboard(body, user, isCurrentUser){
   prev.addEventListener("click", function(){ page--; loadSubmissions(); });
   next.addEventListener("click", function(){ page++; loadSubmissions(); });
 
-  loadSubmissions();
+  const startTab = tabs.find(tab => tab.name === pendingTab && tab.name !== "teacher");
+  pendingTab = undefined; // pendingEdit is read by the admin mount, so it clears after the click
+  if (startTab) startTab.button.click();
+  else loadSubmissions();
+  pendingEdit = undefined;
   return () => {
     loading?.abort();
+    headerStatus.replaceChildren();
     panelsMounted.forEach(dispose => dispose());
   };
 
@@ -228,7 +244,7 @@ function renderDashboard(body, user, isCurrentUser){
     const managed = mode.startsWith("managed-");
     filterEl.hidden = reading || listening || managed;
     if (fromDate.validity.badInput || toDate.validity.badInput || from > through) {
-      const message = from > through ? "Từ ngày phải trước hoặc bằng Đến ngày." : "Vui lòng nhập ngày hợp lệ.";
+      const message = from > through ? "The From date must be on or before the To date." : "Enter a valid date.";
       list.innerHTML = '<div class="banner bad" role="alert">'+message+'</div>';
       return;
     }

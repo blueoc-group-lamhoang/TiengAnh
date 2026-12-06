@@ -3,3 +3,4 @@
 *.env
 .firebase/
 node_modules/
+frontend/preview/layout-draft.json

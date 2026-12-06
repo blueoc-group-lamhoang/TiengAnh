@@ -206,5 +206,44 @@ do $$ declare left_s integer; begin
   perform public.submit_exercise_attempt(gen_random_uuid(), 'timed-1', 1, 'S One', 's1@example.com', 'C1', '"In time"');
 end $$;
 
+-- Results: one row per exercise with the latest attempt, and whether it can be redone.
+reset role;
+do $$ declare mine jsonb; r jsonb; begin
+  -- Both reading attempts were made in one statement, so they share a timestamp. Make the 2/2 one older.
+  update public.exercise_submissions set submitted_at = submitted_at - interval '1 minute'
+  where exercise_slug = 'read-1' and score = 2;
+  set local role anon;
+  perform pg_temp.fails('select public.list_my_results()', '42501');
+  perform pg_temp.fails('select public.list_my_notifications()', '42501');
+  reset role;
+  set local role authenticated;
+  perform pg_temp.login('33333333-3333-3333-3333-333333333333');
+  mine := public.list_my_results();
+  select x into r from jsonb_array_elements(mine) x where x->>'slug' = 'read-1';
+  assert (r->>'attempts')::int = 2 and (r->>'score')::int = 1, 'reading should show the latest of two attempts';
+  assert (r->>'can_redo')::boolean, 'an unlimited exercise can be redone';
+  select x into r from jsonb_array_elements(mine) x where x->>'slug' = 'essay-1';
+  assert r->>'band' is null, 'the latest essay attempt is not graded yet, so its band is empty';
+  select x into r from jsonb_array_elements(mine) x where x->>'slug' = 'limited-1';
+  assert not (r->>'can_redo')::boolean, 'no redo once the attempt limit is used up';
+  select x into r from jsonb_array_elements(mine) x where x->>'source' = 'word';
+  assert r->>'slug' = 'u7-merger' and (r->>'can_redo')::boolean, 'built-in word practice links back to its page';
+  assert (select count(*) from jsonb_array_elements(mine) x where x->>'slug' = 'essay-1') = 1, 'one row per exercise';
+
+  perform pg_temp.login('11111111-1111-1111-1111-111111111111');
+  perform public.delete_exercise('vocab-1', 1);
+  perform pg_temp.login('33333333-3333-3333-3333-333333333333');
+  select x into r from jsonb_array_elements(public.list_my_results()) x where x->>'slug' = 'vocab-1';
+  assert not (r->>'can_redo')::boolean, 'a deleted exercise cannot be redone';
+
+  mine := public.list_my_notifications();
+  assert jsonb_array_length(mine) = 1, 'one graded submission means one notification';
+  assert (mine->0->>'band')::numeric = 6.5 and (mine->0->>'has_feedback')::boolean, 'notification carries band and feedback flag';
+  perform pg_temp.login('44444444-4444-4444-4444-444444444444');
+  assert jsonb_array_length(public.list_my_notifications()) = 0, 'another student sees no notifications';
+  assert not exists (select 1 from jsonb_array_elements(public.list_my_results()) x where x->>'source' = 'word'),
+    'another student does not see this word practice';
+end $$;
+
 reset role;
 rollback;
