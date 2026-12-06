@@ -133,5 +133,33 @@ do $$ declare r jsonb; begin
   r := public.submit_exercise_attempt(gen_random_uuid(), 'read-1', 1, 'S One', 's1@example.com', 'C1', '[1,1]');
   assert (r->>'score')::int = 1, 'one point expected';
 end $$;
+
+-- One account cannot flood submissions; other accounts are unaffected.
+reset role;
+do $$ declare n integer; begin
+  set local role authenticated;
+  perform pg_temp.login('44444444-4444-4444-4444-444444444444');
+  for n in 1..10 loop
+    perform public.submit_exercise_attempt(gen_random_uuid(), 'essay-1', 1, 'S Two', 's2@example.com', 'C1', to_jsonb('Essay ' || n));
+  end loop;
+  perform pg_temp.fails($q$select public.submit_exercise_attempt(gen_random_uuid(), 'essay-1', 1, 'S Two',
+    's2@example.com', 'C1', '"One too many"')$q$, '53400');
+  perform pg_temp.login('33333333-3333-3333-3333-333333333333');
+  perform public.submit_exercise_attempt(gen_random_uuid(), 'essay-1', 1, 'S One', 's1@example.com', 'C1', '"Still fine"');
+end $$;
+
+-- Students can tell which grades are new.
+reset role;
+do $$ begin
+  set local role authenticated;
+  perform pg_temp.login('33333333-3333-3333-3333-333333333333');
+  assert public.count_new_grades(null) = 1, 'expected one graded submission';
+  assert public.count_new_grades(statement_timestamp() + interval '1 hour') = 0, 'nothing is newer than the future';
+  assert (select count(*) from jsonb_array_elements(public.list_my_submissions()->'rows') r
+          where r->>'graded_at' is not null) = 1, 'history should carry graded_at for the graded row';
+  perform pg_temp.login('44444444-4444-4444-4444-444444444444');
+  assert public.count_new_grades(null) = 0, 'another student has no grades';
+end $$;
+
 reset role;
 rollback;

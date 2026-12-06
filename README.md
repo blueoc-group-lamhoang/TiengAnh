@@ -187,9 +187,22 @@ Khi tạo bài mới, dùng `slug` riêng và thêm đáp án tương ứng vào
 - Nội dung 3 unit / 15 từ hiện tại là dữ liệu mẫu để bạn thấy đúng luồng hoạt động —
   nói mình nếu muốn bổ sung thêm unit/từ khác.
 
+## Bảo mật và chống spam
+
+- Khách không ghi được dữ liệu. Mỗi tài khoản bị giới hạn 10 bài nộp mỗi phút trên mỗi
+  bảng (trigger `limit_submission_rate`); vượt quá thì học viên thấy thông báo chờ một phút.
+- **Bật xác nhận email** trong Supabase (Authentication → Providers → Email → "Confirm
+  email") để không ai tạo hàng loạt tài khoản giả. Đây là cài đặt trên dashboard, không
+  nằm trong code.
+- `firebase.json` gửi Content-Security-Policy và một số header bảo mật. Chính sách cho phép
+  kết nối tới URL Supabase trong `docs/config.js`: nếu đổi project Supabase, đổi cả
+  `connect-src` trong `firebase.json`. Header chỉ có tác dụng trên Firebase Hosting, không
+  có trên GitHub Pages.
+- Học viên thấy nhãn "New" và số bài mới ở **My Submissions** khi giáo viên chấm điểm.
+
 ## Kiểm thử
 
-- `node --test tests/` — kiểm thử JavaScript (cần Node 20 trở lên).
+- `node --test tests/*.test.mjs` — kiểm thử JavaScript (cần Node 20 trở lên).
 - `DATABASE_URL=postgres://... supabase/tests/run.sh` — chạy toàn bộ migration hai lần
   trên một Postgres trống, rồi kiểm tra quyền truy cập, chấm điểm và chấm band. Dùng
   Postgres trống riêng, không dùng database Supabase thật: script tự tạo role và schema
