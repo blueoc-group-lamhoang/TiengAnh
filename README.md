@@ -20,7 +20,10 @@ Barron's Essential Words for the IELTS. Học viên đăng nhập để làm bà
   migration mới, không sửa file cũ.
 - `tests/` và `supabase/tests/` — kiểm thử (xem mục Kiểm thử bên dưới).
 
-Đang host tĩnh trên GitHub Pages tại: https://tuoitantuong-ui.github.io/TiengAnh/
+Hai nơi đang phục vụ cùng thư mục `docs/`:
+- **Firebase Hosting** (chính, có header bảo mật/CSP): https://uni-ielts-portal-a5df91.web.app
+  Tự deploy khi merge vào `main` (xem mục Deploy tự động).
+- **GitHub Pages**: https://tuoitantuong-ui.github.io/TiengAnh/ (tự cập nhật, không có header CSP).
 
 ## 1. Tạo project Supabase (một lần, miễn phí)
 
@@ -203,6 +206,28 @@ Khi tạo bài mới, dùng `slug` riêng và thêm đáp án tương ứng vào
   có trên GitHub Pages.
 - Học viên thấy nhãn "New" và số bài mới ở **My Submissions** khi giáo viên chấm điểm.
 
+## Giới hạn lượt làm và thời gian
+
+Khi tạo hoặc sửa bài trong **Manage Exercises**, giáo viên có thể đặt **Maximum attempts**
+(1–10) và **Time limit** (1–180 phút); để trống là không giới hạn. Cả hai do database kiểm
+tra, không phải trình duyệt:
+- Hết lượt thì mở link sẽ báo "No attempts left" và nộp thêm bị từ chối.
+- Đồng hồ bắt đầu khi học sinh mở bài lần đầu và không reset khi tải lại trang; hết giờ
+  trình duyệt tự nộp phần đã viết. Server cho thêm 60 giây du di.
+- Chỉ bài nộp mới tính là một lượt. Mở xem đề rồi bỏ đi không tốn lượt; đồng hồ cũ hết hạn
+  thì lần mở sau bắt đầu đồng hồ mới.
+- Các bài mẫu có sẵn trong code (3 unit, Reading mẫu, 3 Listening mẫu) không có giới hạn.
+
+## Deploy tự động
+
+`.github/workflows/test.yml` chạy kiểm thử rồi deploy `docs/` lên Firebase Hosting mỗi khi
+`main` có commit mới. Cần làm một lần: tạo service account (chạy `firebase init
+hosting:github` trong thư mục repo, hoặc Firebase console → Project settings → Service
+accounts → Generate new private key với quyền Firebase Hosting Admin), rồi lưu nội dung file
+JSON vào secret `FIREBASE_SERVICE_ACCOUNT` của repo (Settings → Secrets and variables →
+Actions). Chưa có secret thì bước deploy chỉ báo bỏ qua. **Migration SQL không tự chạy**:
+chạy các file mới trong `supabase/migrations/` bằng tay trước khi merge bài cần chúng.
+
 ## Kiểm thử
 
 - `node --test tests/*.test.mjs` — kiểm thử JavaScript (cần Node 20 trở lên).
@@ -211,4 +236,9 @@ Khi tạo bài mới, dùng `slug` riêng và thêm đáp án tương ứng vào
   Postgres trống riêng, không dùng database Supabase thật: script tự tạo role và schema
   `auth`, `storage` giả. Có thể chạy bằng docker, ví dụ
   `docker run -d -e POSTGRES_PASSWORD=pw -p 5432:5432 postgres:16`.
-- GitHub Actions (`.github/workflows/test.yml`) chạy cả hai bộ khi push và mở pull request.
+- GitHub Actions (`.github/workflows/test.yml`) chạy cả ba bộ khi push và mở pull request.
+- `cd e2e && npm ci && npm test` — kiểm thử giao diện bằng Chrome thật (cần Google Chrome,
+  hoặc đặt `CHROME_PATH`). Supabase được giả lập bằng dữ liệu mẫu nên không cần database;
+  trang chạy với đúng header CSP trong `firebase.json`. Bộ này bao phủ đăng nhập sẵn, nhãn
+  điểm mới, làm bài từ vựng, thông báo giới hạn, đồng hồ đếm ngược, chấm Writing của giáo
+  viên và Listening/YouTube dưới CSP.

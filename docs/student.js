@@ -1,4 +1,4 @@
-import { backend, requestRateLimited, RATE_LIMIT_MESSAGE, requestTimedOut, withRequestDeadline } from "./backend.js";
+import { backend, LIMIT_MESSAGES, requestTimedOut, withRequestDeadline } from "./backend.js";
 import { escapeHtml } from "./ui.js";
 
 /** @typedef {{id: string, full_name: string, email: string, class_name: string, unit_id: string,
@@ -154,7 +154,7 @@ export function mountStudent(app, wordId, { unit, word }, isCurrentView, profile
       state.step = "done";
       clearSubmittedDraft(payload.id);
     } catch (error) {
-      state.saveError = requestRateLimited(error) ? RATE_LIMIT_MESSAGE : requestTimedOut(error) ?
+      state.saveError = LIMIT_MESSAGES[error?.code] ? LIMIT_MESSAGES[error.code] : requestTimedOut(error) ?
         "The server took too long to respond. Your answers are still here. Select Try again to confirm your submission." :
         "Your answers are still here. Check your connection and try again, or copy your log to share it with your teacher.";
     }

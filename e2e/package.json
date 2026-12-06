@@ -1,0 +1,10 @@
+{
+  "name": "uni-ielts-e2e",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test *.test.mjs" },
+  "devDependencies": {
+    "@supabase/supabase-js": "2.45.4",
+    "playwright-core": "^1.50.0"
+  }
+}

@@ -76,9 +76,12 @@ export async function withRequestDeadline(operation, parent) {
   }
 }
 
-/** The database rejects bursts of submissions from one account with this code (see the rate-limit migration). */
-export const RATE_LIMIT_MESSAGE = "You are submitting too fast. Wait a minute, then try again.";
-export const requestRateLimited = error => error?.code === "53400";
+/** Messages for limits the database enforces on submissions, keyed by error code. */
+export const LIMIT_MESSAGES = {
+  53400: "You are submitting too fast. Wait a minute, then try again.",
+  54000: "You have used all attempts for this exercise.",
+  54001: "Time is up for this exercise, so this answer was not accepted."
+};
 
 /** Handles both a fetch TimeoutError and the message returned by the Supabase SDK. */
 export function requestTimedOut(error) {

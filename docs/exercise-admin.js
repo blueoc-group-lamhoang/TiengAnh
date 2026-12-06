@@ -129,6 +129,10 @@ export function mountExerciseAdmin(container, user, isCurrentView) {
             <input id="edit-slug" name="slug" value="${escapeHtml(exercise?.slug)}" maxlength="100" required ${exercise ? "readonly" : ""}
               placeholder="e.g. business-listening-01" aria-describedby="edit-slug-hint">
             <span class="hint" id="edit-slug-hint">Lowercase letters, numbers and hyphens.</span></div>
+          <div class="field"><label for="edit-attempts">Maximum attempts (blank for unlimited)</label>
+            <input id="edit-attempts" name="maxAttempts" type="number" min="1" max="10" value="${escapeHtml(exercise?.max_attempts)}"></div>
+          <div class="field"><label for="edit-time">Time limit in minutes (blank for none)</label>
+            <input id="edit-time" name="timeLimit" type="number" min="1" max="180" value="${escapeHtml(exercise?.time_limit_minutes)}"></div>
           ${kind === "reading" ? readingFields(content) : kind === "vocabulary" ? vocabularyFields(content) : responseFields(kind, content)}
           <label class="exercise-choice"><input name="published" type="checkbox"${exercise?.published ? " checked" : ""}> Publish student link</label>
         </fieldset>
@@ -199,7 +203,9 @@ export function mountExerciseAdmin(container, user, isCurrentView) {
       const slug = fields.slug.value.trim();
       if (!title) throw new Error("Enter an exercise title.");
       if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length > 100) throw new Error("Check the link ID.");
-      const data = { slug, title, kind, published: fields.published.checked, content: {} };
+      const data = { slug, title, kind, published: fields.published.checked, content: {},
+        max_attempts: limitField(fields.maxAttempts, 10, "Maximum attempts must be a whole number from 1 to 10."),
+        time_limit_minutes: limitField(fields.timeLimit, 180, "The time limit must be a whole number of minutes from 1 to 180.") };
       if (kind === "reading") {
         const paragraphs = fields.passage.value.trim().split(/\r?\n\s*\r?\n/).map(text => text.trim()).filter(Boolean);
         if (paragraphs.length < 1 || paragraphs.length > 20 || paragraphs.some(text => text.length > 5000)) {
@@ -325,7 +331,8 @@ export function mountExerciseAdmin(container, user, isCurrentView) {
         if (file) data.content.audioUrl = await uploadAudio(file);
         if (!active() || !form.isConnected) return;
         const revision = await call("save_exercise", { p_slug: data.slug, p_kind: data.kind, p_title: data.title,
-          p_content: data.content, p_published: data.published, p_revision: exercise?.revision ?? null });
+          p_content: data.content, p_published: data.published, p_revision: exercise?.revision ?? null,
+          p_max_attempts: data.max_attempts, p_time_limit_minutes: data.time_limit_minutes });
         if (!active() || !form.isConnected) return;
         exercises = [{ ...data, revision }, ...exercises.filter(item => item.slug !== data.slug)];
         showList(data.published ? "Exercise published." : "Draft saved.");
@@ -402,4 +409,13 @@ function vocabularyFields(content) {
     <div class="field"><label for="edit-prompts">Sentence prompts, one per line (1–5)</label>
       <textarea id="edit-prompts" name="prompts" rows="4" required
         placeholder="Write a sentence using the word about your own work or study.">${escapeHtml(content.prompts?.join("\n"))}</textarea></div>`;
+}
+
+/** Blank means no limit; otherwise a whole number from 1 to max. */
+function limitField(field, max, message) {
+  const text = field.value.trim();
+  if (!text) return null;
+  const value = Number(text);
+  if (!Number.isInteger(value) || value < 1 || value > max) throw new Error(message);
+  return value;
 }

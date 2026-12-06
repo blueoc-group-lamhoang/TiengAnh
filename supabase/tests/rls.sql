@@ -19,7 +19,8 @@ insert into auth.users (id, email) values
   ('11111111-1111-1111-1111-111111111111', 't1@example.com'),
   ('22222222-2222-2222-2222-222222222222', 't2@example.com'),
   ('33333333-3333-3333-3333-333333333333', 's1@example.com'),
-  ('44444444-4444-4444-4444-444444444444', 's2@example.com');
+  ('44444444-4444-4444-4444-444444444444', 's2@example.com'),
+  ('55555555-5555-5555-5555-555555555555', 's3@example.com');
 insert into public.teacher_accounts (user_id) values
   ('11111111-1111-1111-1111-111111111111'), ('22222222-2222-2222-2222-222222222222');
 
@@ -159,6 +160,50 @@ do $$ begin
           where r->>'graded_at' is not null) = 1, 'history should carry graded_at for the graded row';
   perform pg_temp.login('44444444-4444-4444-4444-444444444444');
   assert public.count_new_grades(null) = 0, 'another student has no grades';
+end $$;
+
+
+-- Attempt limit: the third try is refused. Retrying the same submission id is still safe.
+reset role;
+do $$ declare first_id uuid := gen_random_uuid(); begin
+  set local role authenticated;
+  perform pg_temp.login('11111111-1111-1111-1111-111111111111');
+  assert public.save_exercise('limited-1', 'writing', 'Limited', '{"prompt":"Write."}', true, null, 2, null) = 1;
+  perform pg_temp.fails($q$select public.save_exercise('bad-limit', 'writing', 'T', '{"prompt":"p"}', false, null, 0, null)$q$, '22023');
+  perform pg_temp.fails($q$select public.save_exercise('bad-limit', 'writing', 'T', '{"prompt":"p"}', false, null, 11, null)$q$, '22023');
+  perform pg_temp.fails($q$select public.save_exercise('bad-time', 'writing', 'T', '{"prompt":"p"}', false, null, null, 181)$q$, '22023');
+  perform pg_temp.login('33333333-3333-3333-3333-333333333333');
+  assert (public.open_student_exercise('limited-1')->>'attempts_used')::int = 0;
+  perform public.submit_exercise_attempt(first_id, 'limited-1', 1, 'S One', 's1@example.com', 'C1', '"First try"');
+  perform public.submit_exercise_attempt(first_id, 'limited-1', 1, 'S One', 's1@example.com', 'C1', '"First try"');
+  perform public.submit_exercise_attempt(gen_random_uuid(), 'limited-1', 1, 'S One', 's1@example.com', 'C1', '"Second try"');
+  perform pg_temp.fails($q$select public.submit_exercise_attempt(gen_random_uuid(), 'limited-1', 1, 'S One',
+    's1@example.com', 'C1', '"Third try"')$q$, '54000');
+  assert (public.open_student_exercise('limited-1')->>'attempts_used')::int = 2;
+  perform pg_temp.login('55555555-5555-5555-5555-555555555555');
+  perform public.submit_exercise_attempt(gen_random_uuid(), 'limited-1', 1, 'S Three', 's3@example.com', 'C1', '"Own attempts"');
+end $$;
+
+-- Time limit: the clock starts on open, late answers are refused, and a new attempt gets a new clock.
+reset role;
+do $$ declare left_s integer; begin
+  set local role authenticated;
+  perform pg_temp.login('11111111-1111-1111-1111-111111111111');
+  assert public.save_exercise('timed-1', 'writing', 'Timed', '{"prompt":"Write fast."}', true, null, null, 30) = 1;
+  perform pg_temp.login('33333333-3333-3333-3333-333333333333');
+  perform pg_temp.fails($q$select public.submit_exercise_attempt(gen_random_uuid(), 'timed-1', 1, 'S One',
+    's1@example.com', 'C1', '"Never opened"')$q$, '54001');
+  left_s := (public.open_student_exercise('timed-1')->>'seconds_left')::int;
+  assert left_s between 1790 and 1800, 'a 30 minute clock should start at about 1800 seconds';
+  assert (public.open_student_exercise('timed-1')->>'seconds_left')::int <= left_s, 'reopening must not reset the clock';
+  reset role;
+  update portal_private.exercise_starts set started_at = statement_timestamp() - interval '2 hours';
+  set local role authenticated;
+  perform pg_temp.login('33333333-3333-3333-3333-333333333333');
+  perform pg_temp.fails($q$select public.submit_exercise_attempt(gen_random_uuid(), 'timed-1', 1, 'S One',
+    's1@example.com', 'C1', '"Too late"')$q$, '54001');
+  assert (public.open_student_exercise('timed-1')->>'seconds_left')::int > 1700, 'an expired clock restarts on reopen';
+  perform public.submit_exercise_attempt(gen_random_uuid(), 'timed-1', 1, 'S One', 's1@example.com', 'C1', '"In time"');
 end $$;
 
 reset role;
