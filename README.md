@@ -202,7 +202,7 @@ Khi tạo bài mới, dùng `slug` riêng và thêm đáp án tương ứng vào
 
 ## Kiểm thử
 
-- `node --test tests/` — kiểm thử JavaScript (cần Node 20 trở lên).
+- `node --test tests/*.test.mjs` — kiểm thử JavaScript (cần Node 20 trở lên).
 - `DATABASE_URL=postgres://... supabase/tests/run.sh` — chạy toàn bộ migration hai lần
   trên một Postgres trống, rồi kiểm tra quyền truy cập, chấm điểm và chấm band. Dùng
   Postgres trống riêng, không dùng database Supabase thật: script tự tạo role và schema
