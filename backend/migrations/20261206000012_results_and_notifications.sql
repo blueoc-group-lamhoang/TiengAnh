@@ -10,24 +10,24 @@ set search_path = ''
 as $$
   with student as (select auth.uid() as id),
   attempts as (
-    select 'word' as source, s.unit_id || '-' || s.word_slug as slug, 'vocabulary' as kind, s.word as title,
+    select s.id, 'word' as source, s.unit_id || '-' || s.word_slug as slug, 'vocabulary' as kind, s.word as title,
       s.submitted_at, null::integer as score, null::integer as total, null::numeric as band, null::timestamptz as graded_at
     from public.submissions s join student on s.user_id = student.id
     union all
-    select 'reading', s.lesson_id, 'reading', s.lesson_title, s.submitted_at, s.score, s.total, null, null
+    select s.id, 'reading', s.lesson_id, 'reading', s.lesson_title, s.submitted_at, s.score, s.total, null, null
     from public.reading_submissions s join student on s.user_id = student.id
     union all
-    select 'listening', s.exercise_slug, 'listening', s.word, s.submitted_at, s.score,
+    select s.id, 'listening', s.exercise_slug, 'listening', s.word, s.submitted_at, s.score,
       case when s.score is not null then 1 end, null, null
     from public.listening_submissions s join student on s.user_id = student.id
     union all
-    select 'exercise', s.exercise_slug, s.kind, s.exercise_title, s.submitted_at, s.score, s.total, s.band, s.graded_at
+    select s.id, 'exercise', s.exercise_slug, s.kind, s.exercise_title, s.submitted_at, s.score, s.total, s.band, s.graded_at
     from public.exercise_submissions s join student on s.user_id = student.id
   ),
   latest as (
     select distinct on (source, slug) *, count(*) over (partition by source, slug)::integer as attempts
     from attempts
-    order by source, slug, submitted_at desc
+    order by source, slug, submitted_at desc, id desc -- id only breaks exact ties, so the pick is stable
   )
   select coalesce(jsonb_agg(jsonb_build_object(
       'source', l.source, 'slug', l.slug, 'kind', l.kind, 'title', coalesce(e.title, l.title),

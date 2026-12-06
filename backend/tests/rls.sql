@@ -209,6 +209,9 @@ end $$;
 -- Results: one row per exercise with the latest attempt, and whether it can be redone.
 reset role;
 do $$ declare mine jsonb; r jsonb; begin
+  -- Both reading attempts were made in one statement, so they share a timestamp. Make the 2/2 one older.
+  update public.exercise_submissions set submitted_at = submitted_at - interval '1 minute'
+  where exercise_slug = 'read-1' and score = 2;
   set local role anon;
   perform pg_temp.fails('select public.list_my_results()', '42501');
   perform pg_temp.fails('select public.list_my_notifications()', '42501');
