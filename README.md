@@ -173,7 +173,7 @@ Khi tạo bài mới, dùng `slug` riêng và thêm đáp án tương ứng vào
   unit_theme, word_slug, word, prompts (jsonb), answers (jsonb), submitted_at,
   created_at`.
 - Supabase kiểm tra dữ liệu, tự ghi thời điểm nộp và gắn tài khoản khi học viên
-  đăng nhập. API cũ vẫn hỗ trợ các phiên khách. Quyền xem trong Teacher được
+  đăng nhập. Chỉ học viên đã đăng nhập mới nộp được bài; bài nộp khách cũ vẫn còn trong dữ liệu. Quyền xem trong Teacher được
   cấp qua `teacher_accounts`. Quản trị dữ liệu thực hiện trong pgAdmin hoặc Supabase.
 - Gói Supabase miễn phí đủ dùng cho quy mô một vài lớp học (500MB database, không giới
   hạn số lượt gọi API hợp lý). Dự án tạm dừng sau 7 ngày không hoạt động ở gói free —
