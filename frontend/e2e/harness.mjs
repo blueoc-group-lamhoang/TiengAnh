@@ -45,9 +45,10 @@ const cors = (req) => ({
 /**
  * Opens a page signed in as `user` with Supabase answered by `rpc` and `tables`.
  * A handler can be a value or a function of the arguments; return {status, body} for an error.
+ * `auth` answers Supabase Auth endpoints by their last path part (token, user); the rest get 204.
  * Returns { page, calls, problems } where problems collects CSP violations and page errors.
  */
-export async function openPage(browser, baseUrl, { user, rpc = {}, tables = {}, route = "" }) {
+export async function openPage(browser, baseUrl, { user, rpc = {}, tables = {}, auth = {}, route = "" }) {
   const context = await browser.newContext();
   const session = { access_token: "test-token", token_type: "bearer", expires_in: 3600,
     expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: "test-refresh",
@@ -65,8 +66,13 @@ export async function openPage(browser, baseUrl, { user, rpc = {}, tables = {}, 
     const request = route.request();
     const url = new URL(request.url());
     if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors(request) });
-    if (url.pathname.startsWith("/auth/v1/")) return reply(route, request, { status: 204 });
     const name = url.pathname.split("/").pop();
+    if (url.pathname.startsWith("/auth/v1/")) {
+      const args = request.postDataJSON() ?? {};
+      if (auth[name] === undefined) return reply(route, request, { status: 204 });
+      calls.push({ name: "auth/" + name, args });
+      return reply(route, request, typeof auth[name] === "function" ? auth[name](args) : auth[name]);
+    }
     if (url.pathname.startsWith("/rest/v1/rpc/")) {
       const args = request.postDataJSON() ?? {};
       calls.push({ name, args });

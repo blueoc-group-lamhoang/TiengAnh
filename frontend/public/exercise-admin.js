@@ -8,7 +8,7 @@ const letters = "ABCD";
 const audioBucket = "exercise-audio";
 const maxAudioBytes = 6 * 1024 * 1024;
 
-export function mountExerciseAdmin(container, user, isCurrentView) {
+export function mountExerciseAdmin(container, user, isCurrentView, editSlug) {
   const client = backend.client;
   const controller = new AbortController();
   let kind = "reading";
@@ -39,7 +39,13 @@ export function mountExerciseAdmin(container, user, isCurrentView) {
     container.innerHTML = '<div class="banner neutral" role="status">Loading exercises…</div>';
     try {
       exercises = await call("list_my_exercises");
-      if (active()) showList();
+      if (!active()) return;
+      const requested = exercises.find(exercise => exercise.slug === editSlug);
+      editSlug = undefined;
+      if (requested) {
+        kind = requested.kind;
+        showEditor(requested);
+      } else showList();
     } catch (error) {
       if (!active()) return;
       container.innerHTML = '<div class="banner bad" role="alert"></div><button class="btn secondary" type="button">Try again</button>';
@@ -67,8 +73,8 @@ export function mountExerciseAdmin(container, user, isCurrentView) {
             <td>${exercise.published ? "Published" : "Draft"}</td>
             <td><div class="exercise-actions">
               <button type="button" class="btn ghost small" data-action="edit">Edit</button>
-              ${exercise.published ? `<a href="#exercise-${escapeHtml(exercise.slug)}" target="_blank" rel="noopener">Open student link</a>
-                <button type="button" class="btn ghost small" data-action="copy">Copy link</button>` : ""}
+              <a class="btn ghost small" href="#exercise-${escapeHtml(exercise.slug)}">View</a>
+              ${exercise.published ? '<button type="button" class="btn ghost small" data-action="copy">Copy link</button>' : ""}
               <button type="button" class="btn ghost small" data-action="delete">Delete</button>
             </div></td></tr>`).join("") || '<tr><td colspan="3">No exercises yet.</td></tr>'}</tbody>
       </table></div>`;

@@ -11,6 +11,7 @@ frontend/            Mọi thứ về giao diện
   public/            Site tĩnh, đây là thư mục được deploy
   tests/             Test JavaScript (node --test)
   e2e/               Test giao diện bằng Chrome thật
+  preview/           Xem trước giao diện bằng dữ liệu mẫu, không cần Supabase
   firebase.json      Cấu hình Firebase Hosting và header bảo mật (CSP)
 backend/             Mọi thứ về database (Supabase/Postgres)
   migrations/        Bảng, quyền truy cập và hàm, đánh số theo thứ tự chạy
@@ -133,11 +134,16 @@ git push
 
 - Chọn **Sign up**, nhập tên và lớp, rồi xác nhận email nếu được yêu cầu.
   Khi đăng nhập, học sinh có thể mở lại link do giáo viên gửi và làm bài.
-- Bài đã mở từ link của giáo viên sẽ hiện trong **Exercises**. Dùng **Exercise
-  type** để lọc. **My Submissions** hiển thị bài đã nộp từ tài khoản hiện tại
-  và hỗ trợ lọc theo lớp tại thời điểm nộp.
-- **Edit profile** dùng để cập nhật tên hoặc lớp. Các bài nộp cũ dưới dạng khách
-  vẫn hiện với giáo viên và không được tự động gán vào tài khoản theo email.
+- Bài đã mở từ link của giáo viên sẽ hiện ở **Home**. Dùng **Exercise type** để lọc.
+  Ô bài đã làm có nhãn **Done** với điểm lần gần nhất và nút **Redo**.
+- Tab **Results** cạnh Home liệt kê mỗi bài đã làm một dòng: điểm lần gần nhất, số lần
+  làm và nút **Redo** (hết lượt hoặc bài đã bị gỡ thì không làm lại được). Bên dưới là
+  toàn bộ lịch sử nộp bài, lọc theo lớp tại thời điểm nộp, kèm câu trả lời và nhận xét.
+- Chuông 🔔 chỉ dùng cho thông báo: có chấm đỏ khi giáo viên vừa chấm bài, bấm vào để
+  xem danh sách, chấm đỏ tắt sau khi mở.
+- Bấm avatar (góc phải) để mở **Edit profile** (đổi tên hoặc lớp), **Change password**,
+  chọn giao diện sáng/tối và **Sign out**. Các bài nộp cũ dưới dạng khách vẫn hiện với
+  giáo viên và không được tự động gán vào tài khoản theo email.
 
 ### Quản lý giáo viên và lớp
 
@@ -155,12 +161,14 @@ git push
 
 Sau khi chạy các migration mới và triển khai frontend, mở
 **Teacher → Manage Exercises**, chọn **Reading**, **Writing**, **Listening** hoặc
-**Word to Sentence** rồi tạo bài mới.
+**Word to Sentence** rồi tạo bài mới. Trang **Home** của giáo viên cũng có mục
+**My exercises** với các nút **View** (xem bài, cả bản nháp, không có nút Submit),
+**Edit** và **Delete**.
 
 - **Reading** dùng một bài đọc và tối đa 40 câu trắc nghiệm 4 lựa chọn. Học
   sinh làm bài ở bố cục đoạn đọc và câu hỏi, rồi xem điểm khi nộp.
 - **Writing** dùng một đề tự luận. Bài nộp hiện trong Teacher; giáo viên chấm band
-  IELTS (0–9, bước 0,5) và viết nhận xét, học sinh xem lại trong **My Submissions**.
+  IELTS (0–9, bước 0,5) và viết nhận xét, học sinh nhận thông báo ở chuông và xem lại trong **Results**.
 - **Word to Sentence** gồm một từ, định nghĩa và 1–5 câu gợi ý. Học sinh viết câu cho
   từng gợi ý (tối thiểu 10 ký tự mỗi câu); giáo viên đọc trong Teacher.
 - **Listening** hỗ trợ trắc nghiệm, chép chính tả và nghe rồi viết. Chọn file
@@ -217,7 +225,7 @@ Khi tạo bài mới, dùng `slug` riêng và thêm đáp án tương ứng vào
 - `frontend/firebase.json` gửi Content-Security-Policy và một số header bảo mật. Chính sách cho phép
   kết nối tới URL Supabase trong `frontend/public/config.js`: nếu đổi project Supabase, đổi cả
   `connect-src` trong `frontend/firebase.json`. Header chỉ có tác dụng trên Firebase Hosting.
-- Học viên thấy nhãn "New" và số bài mới ở **My Submissions** khi giáo viên chấm điểm.
+- Học viên thấy chấm đỏ ở chuông thông báo và nhãn "New" trong **Results** khi giáo viên chấm điểm.
 
 ## Giới hạn lượt làm và thời gian
 
@@ -240,6 +248,41 @@ accounts → Generate new private key với quyền Firebase Hosting Admin), r�
 JSON vào secret `FIREBASE_SERVICE_ACCOUNT` của repo (Settings → Secrets and variables →
 Actions). Chưa có secret thì bước deploy chỉ báo bỏ qua. **Migration SQL không tự chạy**:
 chạy các file mới trong `backend/migrations/` bằng tay trước khi merge bài cần chúng.
+
+## Xem trước giao diện
+
+`node frontend/preview/server.mjs` rồi mở <http://localhost:4300/>. Toàn bộ giao diện chạy
+với dữ liệu mẫu, không cần Supabase và không chạm vào dữ liệu thật. Đăng nhập bằng
+`hocsinh@demo.vn` (học sinh có hồ sơ), `hocsinhmoi@demo.vn` (học sinh chưa có lớp) hoặc
+`giaovien@demo.vn` (giáo viên); mật khẩu nhập gì cũng được. Đổi cổng bằng `PORT=5000`.
+
+Chế độ này chỉ thay `backend.js` bằng `frontend/preview/backend.preview.js` khi phục vụ
+trang, nên muốn sửa giao diện thì sửa trong `frontend/public/` và tải lại trang là thấy.
+
+### Chỉnh bố cục ngay trên trang
+
+Bảng **Preview** ở góc phải màn hình cho chỉnh trực tiếp, không cần đụng code:
+
+- Ô **Kéo thả** có ba chế độ cho các khối viền xanh (thẻ bài tập, nút trên thanh công cụ,
+  các mục trong trang):
+  - **Sắp xếp**: đổi chỗ trong cùng một vùng, hoặc thả sang vùng khác đang sáng lên; các
+    khối khác tự dồn chỗ.
+  - **Tự do**: kéo tới bất kỳ đâu, thả là khối nằm yên ở đó. Các khối khác đứng nguyên, chỗ
+    cũ của khối được để trống. Nháy đúp để trả khối về chỗ cũ.
+    Vị trí tính bằng pixel nên chỉ đúng ở bề rộng màn hình lúc kéo; khi chuyển vào code, vị
+    trí này được đổi thành bố cục co giãn theo màn hình.
+  - **Tắt**: dùng trang bình thường.
+
+  Khối đã chuyển chỗ có thể mất tác dụng khi bấm; đó là giới hạn của bản xem trước, không
+  phải lỗi của site thật.
+- Các thanh trượt đổi bề rộng trang, số cột lưới, khoảng cách, đệm trong thẻ, bo góc, cỡ
+  chữ; ba ô màu đổi màu chủ đạo, màu nền và màu thẻ.
+- Bấm **Lưu bố cục** để ghi `frontend/preview/layout-draft.json` (CSS tương ứng và thứ tự
+  các khối). File này là bản bàn giao để sửa vào `frontend/public/style.css`; nó không được
+  commit và không ảnh hưởng tới site thật.
+
+Kéo thả chỉ đổi được thứ tự và kích thước của các khối đang có. Thêm khối mới hay đổi kiểu
+dáng hẳn thì vẫn phải sửa code.
 
 ## Kiểm thử
 
