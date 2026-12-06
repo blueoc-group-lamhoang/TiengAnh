@@ -1,4 +1,3 @@
-import { CLASS_OPTIONS } from "./exercises.js";
 import { backend, requestTimedOut, withRequestDeadline } from "./backend.js";
 import { escapeHtml } from "./ui.js";
 
@@ -7,39 +6,25 @@ import { escapeHtml } from "./ui.js";
  * answers: string[]}} Submission */
 
 export function mountStudent(app, wordId, { unit, word }, isCurrentView, profile){
-  const draftKey = "uni-ielts:word-draft:v1:" + wordId + (profile ? ":" + profile.userId : "");
+  const draftKey = "uni-ielts:word-draft:v1:" + wordId + ":" + profile.userId;
   let canSaveDraft = true;
 
-  var state = {
-    step: "register",
-    fullName: "",
-    email: "",
-    className: "",
-    customClass: "",
-    answers: word.prompts.map(function(){ return ""; }),
-    errors: {},
+  // Students are always signed in with a profile (see app.js), so identity comes from it.
+  const state = {
+    step: "exercise",
+    fullName: profile.full_name,
+    email: profile.email,
+    resolvedClass: profile.class_name,
+    answers: word.prompts.map(() => ""),
     submissionId: null,
     saveError: ""
   };
 
   const draft = readDraft();
   if (draft && Array.isArray(draft.answers) && draft.answers.length === word.prompts.length &&
-      draft.answers.every(answer => typeof answer === "string") &&
-      [draft.fullName, draft.email, draft.resolvedClass].every(field => typeof field === "string" && field)) {
-    state.fullName = draft.fullName;
-    state.email = draft.email;
-    state.className = draft.className;
-    state.customClass = draft.customClass;
-    state.resolvedClass = draft.resolvedClass;
+      draft.answers.every(answer => typeof answer === "string")) {
     state.answers = draft.answers;
     state.submissionId = typeof draft.submissionId === "string" ? draft.submissionId : null;
-    state.step = "exercise";
-  }
-  if (profile) {
-    state.fullName = profile.full_name;
-    state.email = profile.email;
-    state.resolvedClass = profile.class_name;
-    state.step = "exercise";
   }
 
   function readDraft(){
@@ -49,11 +34,7 @@ export function mountStudent(app, wordId, { unit, word }, isCurrentView, profile
 
   function saveDraft(){
     try {
-      sessionStorage.setItem(draftKey, JSON.stringify({
-        fullName:state.fullName, email:state.email, className:state.className,
-        customClass:state.customClass, resolvedClass:state.resolvedClass,
-        answers:state.answers, submissionId:state.submissionId
-      }));
+      sessionStorage.setItem(draftKey, JSON.stringify({ answers:state.answers, submissionId:state.submissionId }));
       canSaveDraft = true;
     } catch {
       canSaveDraft = false;
@@ -82,77 +63,8 @@ export function mountStudent(app, wordId, { unit, word }, isCurrentView, profile
 
   function paint(){
     if (!isCurrentView()) return;
-    if (state.step === "register") paintRegister();
-    else if (state.step === "exercise") paintExercise();
+    if (state.step === "exercise") paintExercise();
     else paintDone();
-  }
-
-  function paintRegister(){
-    app.innerHTML =
-      crumbs()+
-      '<div class="hero">'+
-        '<h1>Word to Sentence</h1>'+
-        '<p>Read the passage. The sentence that carries the word is marked for you — fill in the rest of your log.</p>'+
-      '</div>'+
-      '<div class="section-title" style="font-weight:700; font-size:0.85rem; text-transform:uppercase; letter-spacing:0.03em; color:var(--ink-soft);">Your exercise</div>'+
-      '<div class="pill" style="margin-bottom:22px;">Barron’s Essential Words for the IELTS &mdash; Unit '+unit.number+': '+escapeHtml(unit.theme)+' &middot; <b>'+escapeHtml(word.word)+'</b></div>'+
-      '<form id="registration" novalidate>'+
-      '<div class="field" id="f-name"><label for="in-name">Full name</label>'+
-        '<input id="in-name" type="text" maxlength="200" autocomplete="name" placeholder="Your full name" value="'+escapeHtml(state.fullName)+'">'+
-        '<div class="error-msg">Please enter your full name.</div></div>'+
-      '<div class="field" id="f-email"><label for="in-email">Email</label>'+
-        '<input id="in-email" type="email" maxlength="200" autocomplete="email" placeholder="email@example.com" value="'+escapeHtml(state.email)+'">'+
-        '<div class="error-msg">Please enter a valid email address.</div></div>'+
-      '<div class="field" id="f-class"><label for="in-class">Class</label>'+
-        '<select id="in-class"><option value="">Choose your class</option>'+
-          CLASS_OPTIONS.map(function(c){ return '<option value="'+escapeHtml(c)+'"'+(state.className===c?' selected':'')+'>'+escapeHtml(c)+'</option>'; }).join("")+
-          '<option value="__other__"'+(state.className==="__other__"?' selected':'')+'>Other (type your class)</option>'+
-        '</select>'+
-        (state.className==="__other__" ? '<input id="in-class-custom" type="text" maxlength="200" aria-label="Class name" placeholder="Your class name" value="'+escapeHtml(state.customClass)+'" style="margin-top:8px;">' : '')+
-        '<div class="error-msg">Please choose or enter your class.</div></div>'+
-      '<button type="submit" class="btn block" id="btn-start">Start</button></form>'+
-      '<p class="muted" style="margin-top:14px; font-size:0.85rem;">Your log is sent to your teacher when you finish.</p>';
-
-    const nameInput = document.getElementById("in-name");
-    const emailInput = document.getElementById("in-email");
-    const classInput = document.getElementById("in-class");
-    const customInput = document.getElementById("in-class-custom");
-
-    function readRegistrationFields(){
-      state.fullName = nameInput.value;
-      state.email = emailInput.value;
-      state.className = classInput.value;
-      if (customInput) state.customClass = customInput.value;
-    }
-
-    classInput.addEventListener("change", function(){
-      // Read autofilled values from the form before replacing the class control.
-      const hadCustomInput = state.className === "__other__";
-      readRegistrationFields();
-      const needsCustomInput = state.className === "__other__";
-      if (hadCustomInput === needsCustomInput) return;
-      paint();
-      document.getElementById(needsCustomInput ? "in-class-custom" : "in-class").focus();
-    });
-
-    document.getElementById("registration").addEventListener("submit", function(event){
-      event.preventDefault();
-      readRegistrationFields();
-      var ok = true;
-      state.errors = {};
-      if (!state.fullName.trim()){ state.errors.name = true; ok = false; }
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(state.email.trim())){ state.errors.email = true; ok = false; }
-      var finalClass = state.className === "__other__" ? state.customClass.trim() : state.className;
-      if (!finalClass){ state.errors.klass = true; ok = false; }
-      document.getElementById("f-name").classList.toggle("has-error", !!state.errors.name);
-      document.getElementById("f-email").classList.toggle("has-error", !!state.errors.email);
-      document.getElementById("f-class").classList.toggle("has-error", !!state.errors.klass);
-      if (!ok) return;
-      state.resolvedClass = finalClass;
-      state.step = "exercise";
-      saveDraft();
-      paint();
-    });
   }
 
   function paintExercise(){

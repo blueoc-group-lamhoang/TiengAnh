@@ -215,13 +215,6 @@ export const UNITS = [
   }
 ];
 
-export const CLASS_OPTIONS = [
-  "IELTS Foundation – Mon/Wed",
-  "IELTS Intermediate – Tue/Thu",
-  "IELTS Advanced – Weekend",
-  "Business English Club"
-];
-
 /** @typedef {{slug: string, title: string, type: string, audioUrl: string, prompt: string, options?: string[]}} ListeningExercise An exercise whose audioUrl points to an audio file or a single YouTube video. */
 
 /** @type {ListeningExercise[]} */

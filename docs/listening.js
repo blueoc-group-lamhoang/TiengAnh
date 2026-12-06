@@ -1,4 +1,4 @@
-import { LISTENING_EXERCISES, CLASS_OPTIONS } from "./exercises.js";
+import { LISTENING_EXERCISES } from "./exercises.js";
 import { backend, requestTimedOut, withRequestDeadline } from "./backend.js";
 import { escapeHtml } from "./ui.js";
 
@@ -59,34 +59,21 @@ export function mountResponseExercise(app, exercise, isCurrentView, preview = fa
     (exercise.revision ? ":" + exercise.revision : "") + (profile ? ":" + profile.userId : "");
   let canSaveDraft = true;
 
+  // Students are always signed in with a profile (see app.js); only the teacher preview has none.
   const state = {
-    step: preview ? "exercise" : "register",
-    fullName: "",
-    email: "",
-    className: "",
-    customClass: "",
+    step: "exercise",
+    fullName: profile?.full_name,
+    email: profile?.email,
+    resolvedClass: profile?.class_name,
     answer: "",
-    errors: {},
     submissionId: null,
     result: null
   };
 
   const draft = preview ? null : readDraft();
-  if (draft && typeof draft.fullName === "string" && typeof draft.answer === "string") {
-    state.fullName = draft.fullName;
-    state.email = draft.email;
-    state.className = draft.className;
-    state.customClass = draft.customClass;
-    state.resolvedClass = draft.resolvedClass;
+  if (draft && typeof draft.answer === "string") {
     state.answer = draft.answer;
     state.submissionId = typeof draft.submissionId === "string" ? draft.submissionId : null;
-    state.step = "exercise";
-  }
-  if (profile) {
-    state.fullName = profile.full_name;
-    state.email = profile.email;
-    state.resolvedClass = profile.class_name;
-    state.step = "exercise";
   }
 
   function readDraft() {
@@ -97,11 +84,7 @@ export function mountResponseExercise(app, exercise, isCurrentView, preview = fa
   function saveDraft() {
     if (preview) return;
     try {
-      sessionStorage.setItem(draftKey, JSON.stringify({
-        fullName: state.fullName, email: state.email, className: state.className,
-        customClass: state.customClass, resolvedClass: state.resolvedClass,
-        answer: state.answer, submissionId: state.submissionId
-      }));
+      sessionStorage.setItem(draftKey, JSON.stringify({ answer: state.answer, submissionId: state.submissionId }));
       canSaveDraft = true;
     } catch {
       canSaveDraft = false;
@@ -124,71 +107,8 @@ export function mountResponseExercise(app, exercise, isCurrentView, preview = fa
 
   function paint() {
     if (!isCurrentView()) return;
-    if (state.step === "register") paintRegister();
-    else if (state.step === "exercise") paintExercise();
+    if (state.step === "exercise") paintExercise();
     else paintDone();
-  }
-
-  function paintRegister() {
-    app.innerHTML =
-      '<div class="crumbs"><a href="#home">All exercises</a><span>&rsaquo;</span><b>' + section + '</b></div>' +
-      '<div class="hero"><h1>' + escapeHtml(exercise.title) + '</h1><p>Enter your details to start.</p></div>' +
-      '<form id="registration" novalidate>' +
-      '<div class="field" id="f-name"><label for="in-name">Full name</label>' +
-      '<input id="in-name" type="text" maxlength="200" autocomplete="name" placeholder="Your full name" value="' + escapeHtml(state.fullName) + '">' +
-      '<div class="error-msg">Please enter your full name.</div></div>' +
-      '<div class="field" id="f-email"><label for="in-email">Email</label>' +
-      '<input id="in-email" type="email" maxlength="200" autocomplete="email" placeholder="email@example.com" value="' + escapeHtml(state.email) + '">' +
-      '<div class="error-msg">Please enter a valid email address.</div></div>' +
-      '<div class="field" id="f-class"><label for="in-class">Class</label>' +
-      '<select id="in-class"><option value="">Choose your class</option>' +
-      CLASS_OPTIONS.map(c => '<option value="' + escapeHtml(c) + '"' + (state.className === c ? ' selected' : '') + '>' + escapeHtml(c) + '</option>').join("") +
-      '<option value="__other__"' + (state.className === "__other__" ? ' selected' : '') + '>Other (type your class)</option>' +
-      '</select>' +
-      (state.className === "__other__" ? '<input id="in-class-custom" type="text" maxlength="200" placeholder="Your class name" value="' + escapeHtml(state.customClass) + '" style="margin-top:8px;">' : '') +
-      '<div class="error-msg">Please choose or enter your class.</div></div>' +
-      '<button type="submit" class="btn block">Start ' + section + '</button></form>' +
-      '<p class="muted" style="margin-top:14px; font-size:0.85rem;">Your response will be sent to your teacher when you finish.</p>';
-
-    const nameInput = document.getElementById("in-name");
-    const emailInput = document.getElementById("in-email");
-    const classInput = document.getElementById("in-class");
-    const customInput = document.getElementById("in-class-custom");
-
-    classInput.addEventListener("change", () => {
-      const hadCustom = state.className === "__other__";
-      state.fullName = nameInput.value;
-      state.email = emailInput.value;
-      state.className = classInput.value;
-      if (customInput) state.customClass = customInput.value;
-      const needsCustom = state.className === "__other__";
-      if (hadCustom !== needsCustom) {
-        paint();
-        document.getElementById(needsCustom ? "in-class-custom" : "in-class").focus();
-      }
-    });
-
-    document.getElementById("registration").addEventListener("submit", (e) => {
-      e.preventDefault();
-      state.fullName = nameInput.value;
-      state.email = emailInput.value;
-      state.className = classInput.value;
-      if (customInput) state.customClass = customInput.value;
-      let ok = true;
-      state.errors = {};
-      if (!state.fullName.trim()) { state.errors.name = true; ok = false; }
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(state.email.trim())) { state.errors.email = true; ok = false; }
-      const finalClass = state.className === "__other__" ? state.customClass.trim() : state.className;
-      if (!finalClass) { state.errors.klass = true; ok = false; }
-      document.getElementById("f-name").classList.toggle("has-error", !!state.errors.name);
-      document.getElementById("f-email").classList.toggle("has-error", !!state.errors.email);
-      document.getElementById("f-class").classList.toggle("has-error", !!state.errors.klass);
-      if (!ok) return;
-      state.resolvedClass = finalClass;
-      state.step = "exercise";
-      saveDraft();
-      paint();
-    });
   }
 
   function paintExercise() {

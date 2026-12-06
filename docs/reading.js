@@ -1,5 +1,4 @@
 import { backend, requestTimedOut, withRequestDeadline } from "./backend.js";
-import { CLASS_OPTIONS } from "./exercises.js";
 import { escapeHtml } from "./ui.js";
 
 const letters = "ABCD";
@@ -15,14 +14,12 @@ export function mountReading(app, lesson, isCurrentView, preview = false, profil
   }
   let hasDraft = Boolean(attempt);
 
-  if (attempt) showExercise();
-  else showRegistration();
+  showExercise(); // signed-in students always have a profile (see app.js), and previews have an empty attempt
 
   function readDraft() {
     try {
       const draft = JSON.parse(sessionStorage.getItem(draftKey));
-      if (draft && [draft.fullName, draft.email, draft.className].every(value => typeof value === "string" && value) &&
-          Array.isArray(draft.answers) && draft.answers.length === total &&
+      if (draft && Array.isArray(draft.answers) && draft.answers.length === total &&
           draft.answers.every(value => value === null || (Number.isInteger(value) && value >= 1 && value <= 4))) return draft;
     } catch { /* Storage may be unavailable. */ }
     return null;
@@ -36,49 +33,6 @@ export function mountReading(app, lesson, isCurrentView, preview = false, profil
     } catch {
       hasDraft = false;
     }
-  }
-
-  function showRegistration() {
-    const classes = CLASS_OPTIONS.map(name => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join("");
-    app.innerHTML = `
-      <section class="reading-entry card">
-        <a href="#home">All exercises</a>
-        <header class="hero"><h1>${escapeHtml(lesson.title)}</h1><p>IELTS Reading · ${total} questions</p></header>
-        <form id="reading-registration">
-          <div class="field"><label for="reading-name">Full name</label>
-            <input id="reading-name" name="fullName" autocomplete="name" required maxlength="200"></div>
-          <div class="field"><label for="reading-email">Email</label>
-            <input id="reading-email" name="email" type="email" autocomplete="email" required maxlength="200"></div>
-          <div class="field"><label for="reading-class">Class</label>
-            <select id="reading-class" name="className" required><option value="">Choose your class</option>${classes}<option value="__other__">Other</option></select></div>
-          <div class="field" id="reading-custom-field" hidden><label for="reading-custom">Class name or code</label>
-            <input id="reading-custom" name="customClass" maxlength="200" disabled></div>
-          <button class="btn block" type="submit">Start</button>
-        </form>
-      </section>`;
-    const form = app.querySelector("#reading-registration");
-    const classesInput = form.elements.className;
-    const customInput = form.elements.customClass;
-    classesInput.addEventListener("change", () => {
-      const other = classesInput.value === "__other__";
-      app.querySelector("#reading-custom-field").hidden = !other;
-      customInput.disabled = !other;
-      customInput.required = other;
-    });
-    form.addEventListener("submit", event => {
-      event.preventDefault();
-      const classInput = classesInput.value === "__other__" ? customInput : classesInput;
-      for (const field of [form.elements.fullName, classInput]) {
-        if (field.value.trim()) continue;
-        field.value = "";
-        field.reportValidity();
-        return;
-      }
-      attempt = { fullName: form.elements.fullName.value.trim(), email: form.elements.email.value.trim(),
-        className: classInput.value.trim(), answers: Array(total).fill(null), id: null };
-      keepDraft();
-      showExercise();
-    });
   }
 
   function showExercise() {
