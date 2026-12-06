@@ -203,3 +203,36 @@ test("a teacher sees their own exercises on Home, views one and deletes one", as
   assert.deepEqual(problems, []);
   await page.context().close();
 });
+
+test("a teacher sees Reading and Listening scores without changing the filter", async () => {
+  const reading = { full_name: "S One", email: "s1@example.com", class_name: "IELTS A", lesson_title: "Screen Habits",
+    submitted_at: "2026-12-01T10:00:00Z", answers: [1, 2, 3, 4, 1, 2], score: 4, total: 6 };
+  const listening = { full_name: "S Two", email: "s2@example.com", class_name: "IELTS A", word: "Job interview",
+    exercise_type: "choice", answer: "B", score: 1, submitted_at: "2026-12-02T10:00:00Z" };
+  const { page, problems } = await openPage(browser, server.url, { user: teacher, route: "teacher",
+    tables: { teacher_accounts: [{ user_id: teacher.id }], reading_submissions: [reading], listening_submissions: [listening] } });
+  await page.getByRole("columnheader", { name: "Score" }).waitFor();
+  await page.getByRole("cell", { name: "4/6" }).waitFor();
+  assert.equal(await page.locator("#filter-exercise").inputValue(), "screen-habits-v1");
+  await page.getByLabel("Exercise type").selectOption("listening");
+  await page.getByRole("cell", { name: "1/1" }).waitFor();
+  assert.deepEqual(problems, []);
+  await page.context().close();
+});
+
+test("a saved theme is applied before the app runs, under the CSP", async () => {
+  const { page, problems } = await open({});
+  await page.getByText("IELTS exercises").waitFor();
+  await page.evaluate(() => localStorage.setItem("uni-ielts:theme:v1", "dark"));
+  await page.addInitScript(() => { window.__themeAtStart = null; });
+  const early = await page.evaluate(async () => {
+    const html = await (await fetch("./")).text();
+    return /<script src="\.\/theme\.js"><\/script>/.test(html) && html.indexOf("theme.js") < html.indexOf("app.js");
+  });
+  assert.equal(early, true, "theme.js loads in <head>, before app.js");
+  await page.reload();
+  await page.getByText("IELTS exercises").waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "dark");
+  assert.deepEqual(problems, []);
+  await page.context().close();
+});

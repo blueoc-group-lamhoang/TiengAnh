@@ -5,7 +5,7 @@
   const STORE = "uni-ielts:preview-layout:v1";
   const CONTAINERS = ["#app", ".grid", ".toolbar", ".exercise-actions", ".exercise-fields", "#siteNav"];
   const DEFAULTS = {
-    width: 1200, columns: "auto", gap: 16, cardPadding: 20, radius: 14, fontSize: 16,
+    width: 1200, columns: "auto", gap: 18, cardPadding: 22, radius: 20, fontSize: 16,
     accent: "#2d4a63", bg: "#f6f2e8", surface: "#ffffff"
   };
   const SLIDERS = [

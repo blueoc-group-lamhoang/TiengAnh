@@ -154,9 +154,11 @@ function renderDashboard(body, user, isCurrentUser){
     '</div>'+
     '<div id="teacher-view">'+
       '<div class="toolbar">'+
-        '<select id="filter-exercise" aria-label="Exercise"><option value="">Word to Sentence</option>'+
-          '<option value="'+READING_LESSON.id+'">Reading · '+escapeHtml(READING_LESSON.title)+'</option>'+
+        '<label class="teacher-class" for="filter-exercise">Exercise type</label>'+
+        // Reading is the default: it shows scores, while Word to Sentence has none.
+        '<select id="filter-exercise"><option value="'+READING_LESSON.id+'" selected>Reading · '+escapeHtml(READING_LESSON.title)+'</option>'+
           '<option value="listening">Listening · Sample exercises</option>'+
+          '<option value="">Word to Sentence · Built-in units (no score)</option>'+
           '<optgroup label="Teacher-created exercises">'+
             '<option value="managed-reading">Reading</option><option value="managed-writing">Writing</option>'+
             '<option value="managed-listening">Listening</option><option value="managed-vocabulary">Word to Sentence</option></optgroup></select>'+
